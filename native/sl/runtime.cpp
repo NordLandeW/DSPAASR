@@ -73,7 +73,7 @@ void SlRuntimeState::initialize() {
     pluginPath = std::filesystem::weakly_canonical(std::filesystem::absolute(creation.runtimeDirectory));
     if (!creation.logDirectory.empty()) logPath = std::filesystem::absolute(creation.logDirectory);
     if (creation.projectId.empty() || creation.engineVersion.empty())
-        throw std::invalid_argument("Streamline requires this project's own Unity engine identity");
+        OutputDebugStringA("DSPAASR: optional Streamline project/engine-version metadata is absent.\n");
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                             reinterpret_cast<LPCWSTR>(&slError), &callbackModule.value))
         graphicsCheck(HRESULT_FROM_WIN32(GetLastError()), "Retain Streamline owner code");
@@ -93,7 +93,8 @@ void SlRuntimeState::initialize() {
     preferences.pathsToPlugins = pluginPaths; preferences.numPathsToPlugins = 1;
     preferences.pathToLogsAndData = logPath.empty() ? nullptr : logPath.c_str();
     preferences.showConsole = false; preferences.engine = sl::EngineType::eUnity;
-    preferences.engineVersion = creation.engineVersion.c_str(); preferences.projectId = creation.projectId.c_str();
+    preferences.engineVersion = creation.engineVersion.empty() ? nullptr : creation.engineVersion.c_str();
+    preferences.projectId = creation.projectId.empty() ? nullptr : creation.projectId.c_str();
     preferences.applicationId = 0; preferences.renderAPI = sl::RenderAPI::eD3D12;
     preferences.featuresToLoad = features.data(); preferences.numFeaturesToLoad = static_cast<uint32_t>(features.size());
     // Explicit flags: never inherit the SDK defaults which enable OTA/plugin replacement.

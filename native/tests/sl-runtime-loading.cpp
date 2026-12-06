@@ -19,9 +19,13 @@ struct FixtureDirectory {
         fs::remove_all(path, ignored);
     }
 };
-void reachesExportCheck(const fs::path& directory) {
+void reachesExportCheck(const fs::path& directory, bool includeMetadata = true) {
     dspaa::SlRuntimeCreateInfo info;
     info.runtimeDirectory = directory;
+    if (!includeMetadata) {
+        info.engineVersion.clear();
+        info.projectId.clear();
+    }
     std::string failure;
     try {
         dspaa::SlRuntime runtime(info);
@@ -156,8 +160,11 @@ int wmain(int argc, wchar_t** argv) {
         FixtureDirectory cleanup{directory};
         fs::copy_file(argv[1], directory / L"sl.interposer.dll");
         reachesExportCheck(directory);
-        require(fs::remove_all(directory) == 2, "Failed runtime did not release its fixture module");
-        std::puts("Required SDK export binding reports failure and releases the inactive module.");
+        reachesExportCheck(directory, false);
+        fs::remove_all(directory);
+        require(!fs::exists(directory), "Failed runtime did not release its fixture module");
+        std::puts("Optional engine metadata does not block SDK binding; required export failure releases the "
+                  "inactive module.");
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());
