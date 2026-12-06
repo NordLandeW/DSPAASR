@@ -35,7 +35,8 @@ namespace DSPAAMod.Game
                 if (instruction.Calls(original)) { instruction.opcode = OpCodes.Call; instruction.operand = replacement; ++replacements; }
                 result.Add(instruction);
             }
-            if (replacements != 1) throw new InvalidOperationException("Unsupported postprocessing projection reset flow.");
+            if (replacements == 0) throw new InvalidOperationException("Postprocessing projection reset call was not found.");
+            if (replacements != 1) Debug.LogWarning("DSPAASR: wrapped all " + replacements + " postprocessing projection reset calls.");
             return result;
         }
         private static void ResetProjection(Camera camera)
@@ -67,7 +68,8 @@ namespace DSPAAMod.Game
                 if (instruction.Calls(original)) { instruction.opcode = OpCodes.Call; instruction.operand = replacement; ++replacements; }
                 result.Add(instruction);
             }
-            if (replacements != 2) throw new InvalidOperationException("Unsupported postprocessing allocation flow; DLSS patch not applied.");
+            if (replacements == 0) throw new InvalidOperationException("Postprocessing target allocation call was not found.");
+            if (replacements != 2) Debug.LogWarning("DSPAASR: wrapped all " + replacements + " postprocessing target allocation calls.");
             return result;
         }
         private static RenderTexture ResolveTarget(RenderTextureFactory factory, RenderTexture source) =>

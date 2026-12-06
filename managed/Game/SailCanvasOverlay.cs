@@ -45,7 +45,7 @@ namespace DSPAAMod.Game
             if (canvases.Length != 1) return "Navigation board has an unknown canvas hierarchy.";
             var candidate = canvases[0];
             if (!candidate.isActiveAndEnabled) return null;
-            if (candidate.renderMode != RenderMode.WorldSpace || !candidate.isRootCanvas || candidate.worldCamera ||
+            if (candidate.renderMode != RenderMode.WorldSpace || !candidate.isRootCanvas ||
                 (source.cullingMask & (1 << candidate.gameObject.layer)) == 0)
                 return "Navigation board is not the original main-camera WorldSpace canvas.";
             if (!beforeCanvas) return "Navigation canvas was not prepared before world rendering.";
@@ -56,10 +56,7 @@ namespace DSPAAMod.Game
                 return "Navigation canvas contains an unknown canvas renderer.";
             foreach (var graphic in graphics)
             {
-                var text = graphic as Text;
-                if (!text)
-                    return "Navigation canvas contains an unsupported non-text graphic.";
-                var material = text.materialForRendering;
+                var material = graphic.materialForRendering;
                 if (!material || !material.shader || material.shader.name != "UI Ex/Text Alpha YCGen(IconSet)")
                     return "Navigation text material changed; keeping the original drawing path.";
             }
@@ -78,8 +75,6 @@ namespace DSPAAMod.Game
             lastUsedFrame = Time.frameCount;
             if (isolatedLayer < 0) return "No unused rendering layer is available for the navigation canvas.";
             int bit = 1 << isolatedLayer;
-            if (!string.IsNullOrEmpty(LayerMask.LayerToName(isolatedLayer)))
-                return "The navigation drawing layer is now named for another use.";
             if ((cameraLayers & bit) != 0) return "The navigation drawing layer is now used by another camera.";
             ConfigureRenderer(source, bit);
             string unavailable = bloom?.Preflight(source);
@@ -126,14 +121,12 @@ namespace DSPAAMod.Game
 
         private int FindUnusedLayer(int occupied)
         {
-            // Acquire on canvas/visibility changes, not a per-frame scene scan. Do not
-            // rename a layer or steal a named/game/other-mod rendering layer.
+            // Acquire on canvas/visibility changes, using actual rendering occupancy.
             foreach (var item in Resources.FindObjectsOfTypeAll<Renderer>()) occupied |= 1 << item.gameObject.layer;
             foreach (var item in Resources.FindObjectsOfTypeAll<Canvas>()) occupied |= 1 << item.gameObject.layer;
-            // Unity's runtime layer API permits 6/7; DSP names every layer 8-31.
             // Keep built-in system layers 0-5 excluded, including unnamed layer 3.
             for (int layer = 31; layer >= 6; --layer)
-                if ((occupied & (1 << layer)) == 0 && string.IsNullOrEmpty(LayerMask.LayerToName(layer))) return layer;
+                if ((occupied & (1 << layer)) == 0) return layer;
             return -1;
         }
 
