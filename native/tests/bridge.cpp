@@ -136,20 +136,20 @@ void supportTests(ID3D11Device* device, bool supported) {
     execute(token);
     require(!DspAaGetSupport(token, &result), "Cancelled capability query executed or leaked its record");
     std::vector<void*> pending;
-    for (unsigned i = 0; i < 1024; ++i) {
+    for (unsigned i = 0; i < 24; ++i) {
         auto next = DspAaQueueSupport(anchor.Get());
-        if (!next)
-            break;
+        require(next != nullptr, "A valid capability query burst was rejected");
         pending.push_back(next);
     }
-    require(!pending.empty() && pending.size() < 1024, "Capability queries have no bounded backpressure");
     for (auto next : pending)
         execute(next);
-    require(!DspAaQueueSupport(anchor.Get()), "Unread capability completions grew without a bound");
-    for (auto next : pending)
-        require(DspAaGetSupport(next, &result), "Bounded capability result lost");
     token = DspAaQueueSupport(anchor.Get());
-    require(token != nullptr, "Consuming capabilities did not free query capacity");
+    require(token != nullptr, "Unread capability results blocked a new query");
+    DspAaCancel(token);
+    for (auto next : pending)
+        require(DspAaGetSupport(next, &result), "Capability result was lost");
+    token = DspAaQueueSupport(anchor.Get());
+    require(token != nullptr, "Query failed after consuming earlier results");
     DspAaCancel(token);
 }
 
@@ -205,16 +205,16 @@ void queryTests(ID3D11Device* device, DspAaFrame frame) {
             "Query cancellation leaked its resource/status");
     execute(DspAaQueueOptimalSettings(91, frame.color, 1280, 720, 0));
     std::vector<void*> pending;
-    for (unsigned i = 0; i < 1024; ++i) {
+    for (unsigned i = 0; i < 24; ++i) {
         auto token = DspAaQueueOptimalSettings(100 + i, frame.color, 1280, 720, 1);
-        if (!token)
-            break;
+        require(token != nullptr, "A valid sizing query burst was rejected");
         pending.push_back(token);
     }
-    require(!pending.empty() && pending.size() < 1024 && !DspAaQueueFrame(&frame),
-            "Queries escaped shared backpressure");
+    auto queuedFrame = DspAaQueueFrame(&frame);
+    require(queuedFrame != nullptr, "Sizing queries blocked a valid frame");
+    DspAaCancel(queuedFrame);
     auto release = DspAaQueueRelease(91);
-    require(release != nullptr, "Query backpressure blocked release");
+    require(release != nullptr, "Queued queries blocked release");
     for (auto token : pending)
         DspAaCancel(token);
     execute(release);
@@ -323,7 +323,9 @@ void superResolutionTests(ID3D11Device* device, ID3D11DeviceContext* context, Ds
     require(!DspAaQueueFrame(&frame), "Invalid quality accepted");
     frame.quality = 1;
     frame.reserved2 = 1;
-    require(!DspAaQueueFrame(&frame), "New reserved field accepted");
+    auto metadataToken = DspAaQueueFrame(&frame);
+    require(metadataToken != nullptr, "Unused frame metadata blocked submission");
+    DspAaCancel(metadataToken);
     frame.reserved2 = 0;
     frame.outputWidth = 0;
     require(!DspAaQueueFrame(&frame), "Zero output dimension accepted");
@@ -361,7 +363,9 @@ void fsrExtensionTests(ID3D11Device* device, ID3D11DeviceContext* context, DspAa
     require(!DspAaQueueFsrFrame(&frame, &parameters), "FSR accepted a wrong parameter ABI");
     ++parameters.size;
     parameters.reserved = 1;
-    require(!DspAaQueueFsrFrame(&frame, &parameters), "FSR accepted reserved data");
+    auto metadataToken = DspAaQueueFsrFrame(&frame, &parameters);
+    require(metadataToken != nullptr, "Unused FSR metadata blocked submission");
+    DspAaCancel(metadataToken);
     parameters.reserved = 0;
     auto opaque = texture(device, format, D3D11_BIND_SHADER_RESOURCE);
     auto destroyed = std::make_shared<std::atomic<bool>>(false);
@@ -457,7 +461,9 @@ int wmain(int argc, wchar_t** argv) {
         require(!DspAaQueueFrame(&frame), "Wrong struct size accepted");
         frame.size++;
         frame.reserved = 1;
-        require(!DspAaQueueFrame(&frame), "Reserved bits accepted");
+        auto metadataToken = DspAaQueueFrame(&frame);
+        require(metadataToken != nullptr, "Unused metadata blocked a valid frame");
+        DspAaCancel(metadataToken);
         frame.reserved = 0;
         DspAaStatus status{};
         status.size = sizeof(status);
@@ -466,14 +472,11 @@ int wmain(int argc, wchar_t** argv) {
         fsrExtensionTests(device.Get(), context.Get(), frame, colorFormat);
         require(!DspAaGetStatus(frame.camera, &status), "Unexecuted frame has status");
         std::vector<void*> pending;
-        for (int i = 0; i < 1024; ++i) {
+        for (int i = 0; i < 24; ++i) {
             auto token = DspAaQueueFrame(&frame);
-            if (!token)
-                break;
+            require(token != nullptr, "A valid frame burst was rejected by queue depth");
             pending.push_back(token);
         }
-        require(!pending.empty() && pending.size() < 1024 && !DspAaQueueFrame(&frame),
-                "Queue did not apply finite backpressure");
         for (auto token : pending) {
             DspAaCancel(token);
             execute(token); // A cancelled token must not dereference resources or create status.

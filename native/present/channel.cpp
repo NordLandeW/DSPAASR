@@ -267,8 +267,9 @@ void* queuePresentationInputs(const DspAaPresentationInputs* value) {
             submission->resources[i] = static_cast<ID3D11Resource*>(resources[i]);
         auto& b = dspaa::broker();
         std::lock_guard lock(b.mutex);
-        if (b.commands.size() >= 16)
-            return nullptr;
+        if (b.commands.size() == 16)
+            OutputDebugStringA(
+                "DSPAASR: presentation commands are accumulating; the consumer has not caught up.\n");
         auto id = b.nextToken++;
         while (!id || b.commands.contains(id))
             id = b.nextToken++;

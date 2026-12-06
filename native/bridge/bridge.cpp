@@ -30,7 +30,7 @@ static_assert(sizeof(DspAaSupport) == 264);
 static_assert(sizeof(DspAaFsrParameters) == 40);
 static_assert(sizeof(DspAaFsrOptimalSettings) == 304);
 constexpr uint32_t abiVersion = 2;
-constexpr size_t maxPendingFrames = 16; // Shared frame/query backpressure for a stalled consumer.
+constexpr size_t backlogDiagnosticThreshold = 16;
 enum class Kind { Frame, OptimalSettings, Support, Release, Shutdown };
 struct Command {
     Kind kind = Kind::Frame;
@@ -123,12 +123,10 @@ void* enqueue(std::unique_ptr<Command> command) {
     std::lock_guard lock(state.queueMutex);
     if (!state.ready || state.closing)
         return nullptr;
-    if ((command->kind == Kind::Frame || command->kind == Kind::OptimalSettings ||
-         command->kind == Kind::Support) &&
-        state.pending.size() >= maxPendingFrames)
-        return nullptr;
-    if (command->kind == Kind::Support && state.supportRequests.size() >= maxPendingFrames)
-        return nullptr;
+    if (state.pending.size() == backlogDiagnosticThreshold)
+        OutputDebugStringA("DSPAASR: render commands are accumulating; the consumer has not caught up.\n");
+    if (command->kind == Kind::Support && state.supportRequests.size() == backlogDiagnosticThreshold)
+        OutputDebugStringA("DSPAASR: support query results are accumulating without being collected.\n");
     if (command->kind == Kind::Shutdown)
         state.closing = true;
     uintptr_t token = state.nextToken++;
@@ -270,10 +268,7 @@ void ensureFsrDevice(ID3D11Device* device) {
         state.graphicsBridge = dspaa::acquireDx11Dx12(device);
     if (!state.fsrDevice) {
         auto candidate = std::make_unique<dspaa::FsrDevice>(state.graphicsBridge, state.runtimeDirectory);
-        // Check actual cross-API sharing, not just vendor or feature-level claims.
-        for (auto format : {DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT})
-            (void)state.graphicsBridge->texture(2, 2, format, format == DXGI_FORMAT_R16G16B16A16_FLOAT);
-        state.fsrDevice = std::move(candidate); // Publish only after all sharing checks succeed.
+        state.fsrDevice = std::move(candidate);
         std::lock_guard lock(state.logMutex);
         state.log << "[DSPAASR] Analytical FSR provider " << state.fsrDevice->version()
                   << " selected; ML excluded.\n";

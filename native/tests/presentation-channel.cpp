@@ -119,9 +119,9 @@ int main() {
         dspaa::cancelPresentationInputs(token);
         event(2, token);
         require(!channel->consume(), "canceled command reached presentation");
-        for (unsigned i = 0; i < 16; ++i)
-            require(dspaa::queuePresentationInputs(&input) != nullptr, "bounded mailbox filled too early");
-        require(!dspaa::queuePresentationInputs(&input), "bounded mailbox failed backpressure");
+        for (unsigned i = 0; i < 24; ++i)
+            require(dspaa::queuePresentationInputs(&input) != nullptr,
+                    "A valid command burst was rejected by queue depth");
         channel->detach();
         require(!channel->begin(next), "detached surface allocated a new frame");
         auto replacement = dspaa::registerPresentationChannel({}, nullptr);
@@ -137,8 +137,9 @@ int main() {
         require(observed && observed->metadata.applicationFrameId == next.applicationFrameId,
                 "replacement mailbox did not receive its own frame");
         replacement->detach();
-        std::puts("presentation channel: explicit IDs, render-order publication, replay/cancel, backpressure "
-                  "and surface retirement passed");
+        std::puts(
+            "presentation channel: explicit IDs, render-order publication, replay/cancel, queued bursts "
+            "and surface retirement passed");
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());
