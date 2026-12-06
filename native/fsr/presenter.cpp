@@ -15,6 +15,7 @@
 #include <framegeneration/include/ffx_framegeneration.h>
 #include <functional>
 #include <future>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -570,12 +571,14 @@ void FsrPresenter::Impl::validateTemporal(const PresentationFrame& frame) const 
     }
     for (float value :
          {frame.jitterX, frame.jitterY, frame.motionScaleX, frame.motionScaleY, frame.deltaMilliseconds,
-          frame.cameraNear, frame.cameraFar, frame.verticalFov, frame.viewSpaceToMeters})
+          frame.cameraNear, frame.verticalFov, frame.viewSpaceToMeters})
         if (!std::isfinite(value))
             throw std::invalid_argument("Non-finite FSR camera metadata");
-    if (frame.deltaMilliseconds < 0 || frame.cameraNear <= 0 || frame.cameraFar <= frame.cameraNear ||
-        frame.verticalFov <= 0 || frame.verticalFov >= 3.14159265f || frame.viewSpaceToMeters <= 0)
+    if (frame.deltaMilliseconds < 0 || frame.cameraNear <= 0 || frame.verticalFov <= 0 ||
+        frame.verticalFov >= 3.14159265f || frame.viewSpaceToMeters <= 0)
         throw std::invalid_argument("Invalid FSR camera metadata");
+    if (!frame.depthInfinite && (!std::isfinite(frame.cameraFar) || frame.cameraFar <= frame.cameraNear))
+        throw std::invalid_argument("Invalid FSR finite-depth far plane");
     if (frame.colorSpace != DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 &&
         (!std::isfinite(frame.minLuminance) || !std::isfinite(frame.maxLuminance) || frame.minLuminance < 0 ||
          frame.maxLuminance <= frame.minLuminance))
@@ -864,8 +867,11 @@ void FsrPresenter::Impl::prepare(Slot& slot) {
     desc.motionVectorScale = {frame.motionScaleX, frame.motionScaleY};
     desc.frameTimeDelta = frame.deltaMilliseconds;
     desc.reset = frame.reset;
-    desc.cameraNear = frame.depthInverted ? frame.cameraFar : frame.cameraNear;
-    desc.cameraFar = frame.depthInverted ? frame.cameraNear : frame.cameraFar;
+    // Infinite depth has no finite far plane. Keep the SDK's near/far ordering
+    // well-defined even when the unused producer field is absent or non-finite.
+    const float farPlane = frame.depthInfinite ? std::numeric_limits<float>::infinity() : frame.cameraFar;
+    desc.cameraNear = frame.depthInverted ? farPlane : frame.cameraNear;
+    desc.cameraFar = frame.depthInverted ? frame.cameraNear : farPlane;
     desc.cameraFovAngleVertical = frame.verticalFov;
     desc.viewSpaceToMetersFactor = frame.viewSpaceToMeters;
     desc.depth = ffxApiGetResourceDX12(depth.resource.Get());
