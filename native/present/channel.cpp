@@ -90,15 +90,13 @@ std::string presentationRuntimeFailure() {
     std::lock_guard lock(b.mutex);
     return b.failure;
 }
-std::shared_ptr<PresentationChannel> registerPresentationChannel(const std::filesystem::path& runtime,
+std::shared_ptr<PresentationChannel> registerPresentationChannel(const std::filesystem::path&,
                                                                  PresentationLog log) {
     auto& b = broker();
     std::lock_guard lock(b.mutex);
     if (auto prior = b.channel.lock(); prior && (prior->status().flags & 1u))
         throw std::runtime_error("Another live facade owns the presentation mailbox");
-    auto channel = std::make_shared<PresentationChannel>(
-        b.runtime, std::filesystem::is_regular_file(runtime / L"amd_fidelityfx_framegeneration_dx12.dll"),
-        log);
+    auto channel = std::make_shared<PresentationChannel>(b.runtime, true, log);
     b.channel = channel;
     return channel;
 }

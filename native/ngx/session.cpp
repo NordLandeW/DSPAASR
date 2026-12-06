@@ -3,7 +3,6 @@
 #include <nvsdk_ngx_helpers.h>
 
 #include <cmath>
-#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
@@ -48,9 +47,6 @@ NgxDevice::NgxDevice(ID3D11Device* device, const std::filesystem::path& runtimeD
     if (!device)
         throw std::invalid_argument("NGX requires a D3D11 device.");
     const auto runtime = std::filesystem::absolute(runtimeDirectory);
-    if (!std::filesystem::is_regular_file(runtime / "nvngx_dlss.dll")) {
-        throw std::invalid_argument("Missing nvngx_dlss.dll in the requested runtime directory.");
-    }
     std::filesystem::create_directories(dataDirectory);
     device->GetImmediateContext(&context_);
     const auto runtimeString = runtime.wstring();
@@ -69,28 +65,11 @@ NgxDevice::NgxDevice(ID3D11Device* device, const std::filesystem::path& runtimeD
     NVSDK_NGX_Parameter* capabilities = nullptr;
     try {
         requireNgx(NVSDK_NGX_D3D11_GetCapabilityParameters(&capabilities), "NGX capabilities");
-        int needsDriver = 0;
-        if (NVSDK_NGX_SUCCEED(
-                capabilities->Get(NVSDK_NGX_Parameter_SuperSampling_NeedsUpdatedDriver, &needsDriver)) &&
-            needsDriver) {
-            std::ostringstream message;
-            message << "Update the NVIDIA graphics driver";
-            unsigned major = 0, minor = 0;
-            if (NVSDK_NGX_SUCCEED(
-                    capabilities->Get(NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMajor, &major)) &&
-                NVSDK_NGX_SUCCEED(
-                    capabilities->Get(NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMinor, &minor)))
-                message << " to version " << major << '.' << std::setfill('0') << std::setw(2) << minor
-                        << " or newer";
-            message << "; DLSS is unavailable with the current driver.";
-            throw std::runtime_error(message.str());
-        }
         int available = 0;
         requireNgx(capabilities->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &available),
                    "DLSS availability");
         if (!available)
-            throw std::runtime_error("NGX reports DLSS unavailable on this GPU/driver. A supported NVIDIA "
-                                     "RTX GPU and compatible driver are required.");
+            throw std::runtime_error("NGX reports DLSS unavailable on this GPU/driver.");
         const auto destroyed = NVSDK_NGX_D3D11_DestroyParameters(capabilities);
         capabilities = nullptr;
         requireNgx(destroyed, "Destroy capabilities");

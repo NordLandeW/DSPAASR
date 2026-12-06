@@ -24,10 +24,6 @@ struct SlModule {
     HMODULE value = nullptr;
     ~SlModule() { if (value) FreeLibrary(value); }
 };
-struct SlFileLock {
-    HANDLE value = INVALID_HANDLE_VALUE;
-    ~SlFileLock() { if (value != INVALID_HANDLE_VALUE) CloseHandle(value); }
-};
 struct SlControlWork {
     std::promise<void> done;
     std::future<void> completion = done.get_future();
@@ -71,7 +67,6 @@ struct SlRuntimeState {
     SlRuntimeCreateInfo creation;
     SlApi api;
     SlModule interposer, callbackModule;
-    std::vector<std::unique_ptr<SlFileLock>> files;
     std::filesystem::path pluginPath, logPath;
     const wchar_t* pluginPaths[1]{};
     std::array<sl::Feature, 3> features{sl::kFeatureDLSS_G, sl::kFeatureReflex, sl::kFeaturePCL};

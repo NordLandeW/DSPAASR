@@ -31,7 +31,7 @@ struct FsrPresenterStatus {
     // Successful FG dispatches are submission evidence, not measured display FPS.
     uint64_t successfulDispatches = 0;
     uint64_t frameGenerationMemoryBytes = 0, swapChainMemoryBytes = 0;
-    bool generationActive = false, providerVerified = false, quarantined = false;
+    bool generationActive = false, quarantined = false;
 };
 
 // One externally serialized caller owns all public operations (including status

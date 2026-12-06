@@ -81,7 +81,7 @@ add_subdirectory(external/minhook EXCLUDE_FROM_ALL)
 set_property(TARGET minhook PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
 add_library(DSPAAPresentBootstrap SHARED native/present/bootstrap.cpp)
-target_link_libraries(DSPAAPresentBootstrap PRIVATE bcrypt shell32)
+target_link_libraries(DSPAAPresentBootstrap PRIVATE shell32)
 target_compile_definitions(DSPAAPresentBootstrap PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_compile_options(DSPAAPresentBootstrap PRIVATE /W4 /permissive- /utf-8)
 set_property(TARGET DSPAAPresentBootstrap PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")

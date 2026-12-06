@@ -188,7 +188,7 @@ struct FsrPresenter::Impl {
     unsigned contextRenderWidth = 0, contextRenderHeight = 0;
     RECT previousGenerationRect{};
     unsigned previousRenderWidth = 0, previousRenderHeight = 0;
-    bool stopped = false, contextVerified = false;
+    bool stopped = false;
     std::atomic<bool> quarantined{false};
     bool lastEnabled = false, fgFaulted = false, historyReset = true;
 #if defined(DSPAA_ENABLE_PERFORMANCE_METRICS)
@@ -246,7 +246,6 @@ struct FsrPresenter::Impl {
         : creation(info), factory(info.factory), device(info.device), queue(info.gameQueue) {}
     void initialize();
     uint64_t provider(uint64_t type, const char* wanted);
-    void verifyProvider(ffxContext context, uint64_t expected);
     void pipelines();
     ComPtr<ID3D12PipelineState> pipeline(ID3DBlob* vs, ID3DBlob* ps, DXGI_FORMAT format);
     uint64_t signal();
@@ -327,19 +326,13 @@ void FsrPresenter::Impl::initialize() {
     graphicsCheck(queue->GetDevice(IID_PPV_ARGS(&queueDevice)), "Get FSR game queue device");
     if (queueDevice.Get() != device.Get())
         throw std::invalid_argument("FSR queue belongs to another device");
-    D3D12_FEATURE_DATA_SHADER_MODEL shaderModel{D3D_SHADER_MODEL_6_2};
-    graphicsCheck(device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel, sizeof(shaderModel)),
-                  "FSR FG shader model query");
-    if (shaderModel.HighestShaderModel < D3D_SHADER_MODEL_6_2)
-        throw std::runtime_error("Analytical FSR FG requires shader model 6.2");
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                             reinterpret_cast<LPCWSTR>(&dispatchCallback), &callbackModule.handle))
         graphicsCheck(HRESULT_FROM_WIN32(GetLastError()), "Retain FSR callback module");
     effectModule.load(creation.runtimeDirectory / "amd_fidelityfx_framegeneration_dx12.dll");
     loaderModule.load(creation.runtimeDirectory / "amd_fidelityfx_loader_dx12.dll");
     ffxLoadFunctions(&api, loaderModule.handle);
-    if (!api.CreateContext || !api.DestroyContext || !api.Query || !api.Configure || !api.Dispatch)
-        throw std::runtime_error("Incomplete FSR FG loader API");
+    // Obtain selectors for the bundled analytical effect and its swapchain.
     algorithmId = provider(FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION, "3.1.6");
     chainId = provider(FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12, "3.1.7");
     graphicsCheck(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)),
@@ -363,7 +356,6 @@ void FsrPresenter::Impl::initialize() {
     desc.dxgiFactory = factory.Get();
     desc.gameQueue = queue.Get();
     checkFfx(api.CreateContext(&chainContext, &desc.header, nullptr), "Create FSR 3.1.7 swapchain");
-    verifyProvider(chainContext, chainId);
     graphicsCheck(chain->GetDesc1(&creation.swapChain), "Read actual FSR swapchain dimensions");
     if (!creation.swapChain.Width || !creation.swapChain.Height)
         throw std::runtime_error("FSR created an empty swapchain");
@@ -396,15 +388,7 @@ uint64_t FsrPresenter::Impl::provider(uint64_t type, const char* wanted) {
     for (size_t i = 0; i < count; ++i)
         if (names[i] && std::strcmp(names[i], wanted) == 0)
             return ids[i];
-    throw std::runtime_error(std::string("Required FSR provider ") + wanted +
-                             " is unavailable; ML is not substituted");
-}
-void FsrPresenter::Impl::verifyProvider(ffxContext context, uint64_t expected) {
-    ffxQueryGetProviderVersion query{};
-    query.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
-    checkFfx(api.Query(&context, &query.header), "Verify FSR FG provider");
-    if (query.versionId != expected)
-        throw std::runtime_error("FSR ignored the explicitly selected provider");
+    throw std::runtime_error(std::string("The bundled FSR provider ") + wanted + " could not be selected");
 }
 ComPtr<ID3D12PipelineState> FsrPresenter::Impl::pipeline(ID3DBlob* vs, ID3DBlob* ps, DXGI_FORMAT format) {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
@@ -682,7 +666,6 @@ void FsrPresenter::Impl::ensureContext(const PresentationFrame& frame) {
     effects.push_back(std::move(candidate));
     checkFfx(api.CreateContext(&next->context, &next->description.header, nullptr),
              "Create analytical FSR 3.1.6 FG");
-    verifyProvider(next->context, algorithmId);
     // A swapchain callback contains the SDK's InternalFgContext, not just our
     // userdata. Keep old contexts alive until the replacement is installed.
     PresentationFrame metadata = frame;
@@ -714,7 +697,6 @@ void FsrPresenter::Impl::ensureContext(const PresentationFrame& frame) {
     contextRenderWidth = next->description.maxRenderSize.width;
     contextRenderHeight = next->description.maxRenderSize.height;
     lastEnabled = false;
-    contextVerified = true;
     FfxApiEffectMemoryUsage memory{};
     ffxQueryDescFrameGenerationGetGPUMemoryUsage query{};
     query.header.type = FFX_API_QUERY_DESC_TYPE_FRAMEGENERATION_GPU_MEMORY_USAGE;
@@ -1337,7 +1319,6 @@ FsrPresenterStatus FsrPresenter::status() const {
     result.swapChainMemoryBytes = impl_->chainMemory;
     result.generationActive =
         impl_->lastEnabled && !impl_->dispatchError.load() && !impl_->quarantined && !impl_->stopped;
-    result.providerVerified = impl_->contextVerified;
     result.quarantined = impl_->quarantined;
     return result;
 }

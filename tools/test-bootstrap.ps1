@@ -18,9 +18,7 @@ Copy-Item -LiteralPath $Probe -Destination $exe
 Copy-Item -LiteralPath $Fixture -Destination $native
 [IO.File]::WriteAllBytes($preloader, [byte[]](1,2,3))
 [IO.File]::WriteAllBytes($managed, [byte[]](4,5,6))
-$nativeHash = (Get-FileHash -LiteralPath $native).Hash
-$managedHash = (Get-FileHash -LiteralPath $managed).Hash
-$valid = "DSPAASR-PRESENT-1`nmode=trace`nnative-sha256=$nativeHash`nmanaged-sha256=$managedHash`n"
+$valid = "DSPAASR-PRESENT-1`nmode=trace`n"
 function Set-Manifest([string]$Value) { [IO.File]::WriteAllText($optin, $Value, [Text.UTF8Encoding]::new($false)) }
 $script:cases = 0
 function Run-Case([string]$Name, [bool]$Expected, [string[]]$Arguments) {
@@ -40,7 +38,7 @@ function Run-Case([string]$Name, [bool]$Expected, [string[]]$Arguments) {
 $on = @('--doorstop-enable','true','--doorstop-target',$preloader)
 try {
     Set-Manifest $valid
-    Run-Case 'exact enabled profile, spaces, ABI and payload hashes' $true $on
+    Run-Case 'enabled profile, spaces and explicit opt-in' $true $on
     Run-Case 'vanilla has no native load' $false @()
     Run-Case 'explicitly disabled Doorstop' $false @('--doorstop-enable','false','--doorstop-target',$preloader)
     Run-Case 'ambiguous duplicate enable rejected' $false ($on + @('--doorstop-enable','true'))
@@ -51,10 +49,6 @@ try {
     Run-Case 'unknown ABI rejected before native load' $false $on
     Set-Manifest ($valid.Replace('mode=trace','mode=unknown'))
     Run-Case 'unknown mode rejected before native load' $false $on
-    Set-Manifest ($valid.Replace($nativeHash,('0'*64)))
-    Run-Case 'native hash mismatch rejected before native load' $false $on
-    Set-Manifest ($valid.Replace($managedHash,('0'*64)))
-    Run-Case 'managed hash mismatch rejected before native load' $false $on
     Set-Manifest $valid
     Move-Item -LiteralPath $managed -Destination "$managed.disabled"
     Run-Case 'disabled managed plugin rejected' $false $on

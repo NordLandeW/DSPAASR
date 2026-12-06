@@ -3,7 +3,7 @@
 #include <api/include/ffx_api_loader.h>
 #include <array>
 #include <cmath>
-#include <cstdio>
+#include <cstring>
 #include <stdexcept>
 #include <upscalers/include/ffx_upscale.h>
 #include <vector>
@@ -47,20 +47,11 @@ FsrDevice::FsrDevice(std::shared_ptr<Dx11Dx12> bridge, const std::filesystem::pa
     if (!bridge)
         throw std::invalid_argument("Missing FSR graphics bridge");
     impl_->bridge = std::move(bridge);
-    D3D12_FEATURE_DATA_SHADER_MODEL shaderModel{D3D_SHADER_MODEL_6_2};
-    graphicsCheck(impl_->bridge->device12()->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel,
-                                                                 sizeof(shaderModel)),
-                  "FSR shader model query");
-    if (shaderModel.HighestShaderModel < D3D_SHADER_MODEL_6_2)
-        throw std::runtime_error("FSR 3.1 requires shader model 6.2 on the active adapter");
     // Loading the effect from the same absolute directory prevents an unrelated
     // process working directory from selecting a different upscaler binary.
     impl_->upscaler.load(std::filesystem::absolute(runtime / "amd_fidelityfx_upscaler_dx12.dll"));
     impl_->loader.load(std::filesystem::absolute(runtime / "amd_fidelityfx_loader_dx12.dll"));
     ffxLoadFunctions(&impl_->api, impl_->loader.value);
-    if (!impl_->api.CreateContext || !impl_->api.DestroyContext || !impl_->api.Query ||
-        !impl_->api.Configure || !impl_->api.Dispatch)
-        throw std::runtime_error("Incomplete FSR loader API");
     uint64_t count = 0;
     ffxQueryDescGetVersions query{};
     query.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS;
@@ -76,20 +67,16 @@ FsrDevice::FsrDevice(std::shared_ptr<Dx11Dx12> bridge, const std::filesystem::pa
     fsrCheck(impl_->api.Query(nullptr, &query.header), "Read FSR providers");
     if (count > capacity)
         throw std::runtime_error("FSR provider list changed during enumeration");
-    unsigned bestPatch = 0;
+    // Select the bundled analytical implementation; the same DLL also contains ML.
+    // This obtains its call selector, without validating the DLL or created context.
     for (size_t i = 0; i < count; ++i) {
-        unsigned major = 0, minor = 0, patch = 0;
-        char tail = 0;
-        if (names[i] && sscanf_s(names[i], "%u.%u.%u%c", &major, &minor, &patch, &tail, 1u) == 3 &&
-            major == 3 && minor == 1 && patch >= 5 && (!impl_->versionId || patch > bestPatch)) {
+        if (names[i] && std::strcmp(names[i], "3.1.5") == 0) {
             impl_->versionId = ids[i];
             impl_->version = names[i];
-            bestPatch = patch;
+            return;
         }
     }
-    if (!impl_->versionId)
-        throw std::runtime_error(
-            "Official analytical FSR 3.1.5 or newer 3.1 provider is unavailable; ML is not substituted");
+    throw std::runtime_error("The bundled analytical FSR provider could not be selected");
 }
 FsrDevice::~FsrDevice() = default;
 const std::string& FsrDevice::version() const {
@@ -217,11 +204,6 @@ bool FsrFeature::configure(const FsrConfiguration& config) {
     s.description.maxUpscaleSize = {config.outputWidth, config.outputHeight};
     fsrCheck(s.device->api.CreateContext(&s.context, &s.description.header, nullptr),
              "Create analytical FSR context");
-    ffxQueryGetProviderVersion actual{};
-    actual.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
-    fsrCheck(s.device->api.Query(&s.context, &actual.header), "Verify selected FSR provider");
-    if (actual.versionId != s.device->versionId)
-        throw std::runtime_error("FSR ignored the analytical provider selection");
     for (auto& slot : s.slots) {
         if (slot.allocator)
             continue;

@@ -354,7 +354,7 @@ int wmain(int argc, wchar_t** argv) {
             dspaa::graphicsCheck(presenter.setColorSpace(DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709),
                                  "Drain and pause FSR probe stage");
             const auto after = presenter.status();
-            require(after.providerVerified && after.successfulDispatches > before.successfulDispatches,
+            require(after.successfulDispatches > before.successfulDispatches,
                     "FSR HUDless-path generation dispatches were not observed");
             require(after.applicationPresents - before.applicationPresents == 24,
                     "FSR application frame accounting changed");

@@ -36,21 +36,6 @@ struct FrameCall {
     ~FrameCall() { state->leaveFrameCall(); }
 };
 constexpr uint32_t markerBit(SlMarker marker) { return 1u << static_cast<unsigned>(marker); }
-void lockRuntimeFiles(SlRuntimeState& state) {
-    constexpr const wchar_t* names[] = {L"sl.interposer.dll", L"sl.common.dll", L"sl.dlss_g.dll",
-                                        L"sl.reflex.dll",     L"sl.pcl.dll",    L"nvngx_dlssg.dll"};
-    for (const auto* name : names) {
-        const auto path = state.pluginPath / name;
-        auto file = std::make_unique<SlFileLock>();
-        file->value = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                  FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file->value == INVALID_HANDLE_VALUE)
-            graphicsCheck(HRESULT_FROM_WIN32(GetLastError()), "Lock Streamline runtime DLL");
-        // Prevent replacement while SDK workers may load/use these files. This
-        // is lifetime ownership, not a hash, signature or release-version gate.
-        state.files.push_back(std::move(file));
-    }
-}
 } // namespace
 std::string slError(sl::Result result) {
     switch (result) {
@@ -89,7 +74,6 @@ void SlRuntimeState::initialize() {
     if (!creation.logDirectory.empty()) logPath = std::filesystem::absolute(creation.logDirectory);
     if (creation.projectId.empty() || creation.engineVersion.empty())
         throw std::invalid_argument("Streamline requires this project's own Unity engine identity");
-    lockRuntimeFiles(*this);
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                             reinterpret_cast<LPCWSTR>(&slError), &callbackModule.value))
         graphicsCheck(HRESULT_FROM_WIN32(GetLastError()), "Retain Streamline owner code");
