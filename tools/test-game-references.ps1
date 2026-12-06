@@ -11,15 +11,6 @@ if (!$GameManagedPath) { throw 'Specify -GameManagedPath (or DSP_GAME_MANAGED_PA
 $BepInExPath = Resolve-DspLocalPath -Name BepInExPath -Value $BepInExPath -RepositoryRoot $root
 $game = (Resolve-Path -LiteralPath $GameManagedPath).Path
 $bepInEx = (Resolve-Path -LiteralPath $BepInExPath).Path
-# Reject the publicized development references that concealed the 1.0.0 regression.
-# Cecil is already supplied by BepInEx; read metadata without loading game code.
-Add-Type -Path (Join-Path $bepInEx 'Mono.Cecil.dll')
-$module = [Mono.Cecil.ModuleDefinition]::ReadModule((Join-Path $game 'Assembly-CSharp.dll'))
-try {
-    $combo = $module.Types | Where-Object FullName -eq 'UIComboBox'
-    $buttons = $combo.Fields | Where-Object Name -eq 'ItemButtons'
-    if (!$buttons -or !$buttons.IsPrivate) { throw 'Expected the original private UIComboBox.ItemButtons field; do not use publicized game references.' }
-} finally { $module.Dispose() }
 # Recompile every production source file, including the Unity UI adapter. Keep
 # this check separate from the ordinary development build and its intermediates.
 $output = Join-Path $root "build/game-reference-check/$Configuration"

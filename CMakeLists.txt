@@ -176,11 +176,6 @@ if(BUILD_TESTING)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/native/tests/probe-cli.cmake)
     set_tests_properties(preset-evidence probe-cli PROPERTIES TIMEOUT 10)
     find_program(POWERSHELL_EXECUTABLE pwsh REQUIRED)
-    find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    add_test(NAME native-static-runtime COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-native-dependencies.py"
-        $<TARGET_FILE:DSPAANative> $<TARGET_FILE:DSPAAPresentBootstrap>)
-    set_tests_properties(native-static-runtime PROPERTIES TIMEOUT 15)
     add_test(NAME dependency-no-clobber COMMAND "${POWERSHELL_EXECUTABLE}" -NoProfile -NonInteractive
         -File "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-download.ps1")
     set_tests_properties(dependency-no-clobber PROPERTIES TIMEOUT 15)

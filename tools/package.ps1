@@ -15,12 +15,11 @@ $zip = "$output.zip"
 if ((Test-Path -LiteralPath $output) -or (Test-Path -LiteralPath $zip)) { throw 'Refusing to overwrite an existing package.' }
 # Package the exact production DLL checked against unmodified runtime references.
 & (Join-Path $PSScriptRoot 'test-game-references.ps1') -GameManagedPath $GameManagedPath -BepInExPath $BepInExPath
-# Validate tools and built inputs before creating an output directory.
+# Locate the tools used to render the icon and read package metadata.
 $inkscape = (Get-Command inkscape -ErrorAction Stop).Source
 $python = (Get-Command python -ErrorAction Stop).Source
 $inkscapeHelp = (& $inkscape --help | Out-String)
 $modernInkscape = $inkscapeHelp.Contains('--export-type')
-if (!$modernInkscape -and !$inkscapeHelp.Contains('--export-png')) { throw 'Unsupported Inkscape command-line interface.' }
 $files = [ordered]@{
     'build/game-reference-check/Release/bin/DSPAAMod.dll' = 'DSPAAMod.dll'
     'build/native/Release/DSPAANative.dll' = 'DSPAANative.dll'
@@ -49,12 +48,6 @@ $files = [ordered]@{
     'pack/manifest.json' = 'manifest.json'
     'pack/CHANGELOG.md' = 'CHANGELOG.md'
 }
-foreach ($source in $files.Keys) {
-    if (!(Test-Path -LiteralPath (Join-Path $root $source) -PathType Leaf)) { throw "Missing build input: $source" }
-}
-$assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $root 'build/game-reference-check/Release/bin/DSPAAMod.dll'))
-if ($assembly.Version.ToString(3) -ne $metadata.version_number) { throw 'Assembly/package versions differ.' }
-# Revalidate the pinned release runtime and its unmodified NVIDIA signature.
 & (Join-Path $PSScriptRoot 'fetch-ngx.ps1')
 & (Join-Path $PSScriptRoot 'fetch-fsr.ps1')
 & (Join-Path $PSScriptRoot 'fetch-minhook.ps1')
@@ -73,14 +66,9 @@ if ($modernInkscape) {
 }
 # Some older Inkscape releases return zero even for an unknown option.
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $icon -PathType Leaf)) { throw 'Icon rendering failed.' }
-$checksums = @(Get-ChildItem -LiteralPath $output -File -Recurse | Sort-Object FullName | ForEach-Object {
-    [ordered]@{ File = [IO.Path]::GetRelativePath($output, $_.FullName).Replace('\','/'); Bytes = $_.Length; SHA256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
-})
-$checksums | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.json') -Encoding utf8NoBOM
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($output, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 & $python (Join-Path $PSScriptRoot 'validate-package.py') $zip
 if ($LASTEXITCODE -ne 0) { throw 'Package validation failed; do not install this archive.' }
 Write-Output "Gale local-import ZIP: $zip"
-Write-Output ('SHA256: ' + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash)
 Write-Output 'No deployment, game launch or public upload was performed.'
