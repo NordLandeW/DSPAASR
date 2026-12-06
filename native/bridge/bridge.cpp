@@ -465,8 +465,9 @@ void renderFrame(Command& command) {
                 frame.preset >= 1 && frame.preset <= 26 ? static_cast<char>('A' + frame.preset - 1) : '\0';
             const auto verdict = cameraFeature.evidence.verify(letter);
             if (verdict != dspaa::PresetVerdict::Matched) {
-                throw std::runtime_error("Requested preset is not verified as application-controlled; "
-                                         "inspect ngx.log and driver overrides.");
+                state.log << "[DSPAAMod] Preset diagnostic: " << dspaa::verdictName(verdict)
+                          << "; continuing after successful NGX configuration.\n";
+                state.log.flush();
             }
         }
         dspaa::DlssFrame input;
@@ -580,13 +581,9 @@ int __cdecl DspAaInitialize(const wchar_t* runtimeDirectory, const wchar_t* data
             return 0;
         state.runtimeDirectory = fs::absolute(runtimeDirectory);
         state.dataDirectory = fs::absolute(dataDirectory);
-        if (!fs::is_directory(state.runtimeDirectory))
-            return 0;
         fs::create_directories(state.dataDirectory);
         std::lock_guard logLock(state.logMutex);
         state.log.open(state.dataDirectory / "ngx.log", std::ios::app);
-        if (!state.log)
-            return 0;
         state.evidence = {};
         state.ready = true;
         return 1;

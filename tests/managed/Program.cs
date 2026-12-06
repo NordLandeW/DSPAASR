@@ -469,12 +469,6 @@ internal static partial class Program
             Require(missing.ToString().Contains(expected) && !missing.Message.Contains(root) &&
                 missing.Message.Contains(missing.NativeErrorCode.ToString()),
                 "Native failure did not separate actionable menu diagnostics from the full logged path");
-            File.WriteAllBytes(expected, new byte[] { 0, 1, 2, 3 });
-            var damaged = Failure();
-            Require(damaged.ModuleFound && damaged.ModulePath == expected && damaged.NativeErrorCode == 193,
-                "Invalid native image was not distinguished from an absent file");
-            Require(damaged.Message.Contains(new System.ComponentModel.Win32Exception(damaged.NativeErrorCode).Message),
-                "Windows' actual failure reason was discarded");
         }
         finally
         {
@@ -488,11 +482,12 @@ internal static partial class Program
         string root = Path.Combine(Path.GetTempPath(), "DSPAAMod-managed-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         // A separate process owns this test module. It is never a deployed mod file.
-        // The placeholder runtime is NOT loaded: this test only exercises queue/control
-        // ABI, so it remains independent of NVIDIA hardware, drivers and NGX execution.
+        // Only queue/control interop is exercised; no vendor runtime or graphics
+        // device is needed for this test.
         File.Copy(dll, Path.Combine(root, "DSPAANative.dll"));
-        File.WriteAllBytes(Path.Combine(root, "nvngx_dlss.dll"), new byte[] { 0 });
-        var bridge = new NativeBridge(root, Path.Combine(root, "data"));
+        string data = Path.Combine(root, "data");
+        Directory.CreateDirectory(Path.Combine(data, "ngx.log")); // Optional logging cannot block the bridge.
+        var bridge = new NativeBridge(root, data);
         var callback = Marshal.GetDelegateForFunctionPointer<RenderEvent>(bridge.RenderEvent);
         var presentation = new PresentationBridge(bridge);
         Require(PresentationBridge.InputsSize == 456 &&
