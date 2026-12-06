@@ -581,9 +581,12 @@ int __cdecl DspAaInitialize(const wchar_t* runtimeDirectory, const wchar_t* data
             return 0;
         state.runtimeDirectory = fs::absolute(runtimeDirectory);
         state.dataDirectory = fs::absolute(dataDirectory);
-        fs::create_directories(state.dataDirectory);
+        std::error_code directoryError;
+        fs::create_directories(state.dataDirectory, directoryError);
         std::lock_guard logLock(state.logMutex);
         state.log.open(state.dataDirectory / "ngx.log", std::ios::app);
+        if (!state.log)
+            OutputDebugStringA("DSPAASR: NGX trace is unavailable; continuing without file logging.\n");
         state.evidence = {};
         state.ready = true;
         return 1;
@@ -595,16 +598,19 @@ int __cdecl DspAaInitialize(const wchar_t* runtimeDirectory, const wchar_t* data
 namespace {
 void* queueFrame(const DspAaFrame* frame, const DspAaFsrParameters* fsr) {
     try {
-        if (!frame || frame->size != sizeof(DspAaFrame) || frame->version != abiVersion || !frame->camera ||
+        if (!frame || frame->size < sizeof(DspAaFrame) || frame->version != abiVersion || !frame->camera ||
             !frame->color || !frame->output || !frame->depth || !frame->motion ||
             !validDimensions(frame->width, frame->height) ||
             !validDimensions(frame->outputWidth, frame->outputHeight) || frame->quality > 4 ||
             frame->width > frame->outputWidth || frame->height > frame->outputHeight ||
             (frame->quality == 0 &&
              (frame->width != frame->outputWidth || frame->height != frame->outputHeight)) ||
-            frame->color == frame->output || frame->reserved != 0 || frame->reserved2 != 0 ||
-            (frame->flags & ~7u) != 0)
+            frame->color == frame->output)
             return nullptr;
+        if (frame->reserved || frame->reserved2 || (frame->flags & ~7u) || (fsr && fsr->reserved)) {
+            std::lock_guard logLock(service().logMutex);
+            service().log << "[DSPAAMod] Ignoring unconsumed frame input metadata.\n";
+        }
         auto command = std::make_unique<Command>();
         command->frame = *frame;
         if (fsr) {
@@ -626,7 +632,7 @@ void* __cdecl DspAaQueueFrame(const DspAaFrame* frame) {
     return queueFrame(frame, nullptr);
 }
 void* __cdecl DspAaQueueFsrFrame(const DspAaFrame* frame, const DspAaFsrParameters* parameters) {
-    if (!parameters || parameters->size != sizeof(DspAaFsrParameters) || parameters->reserved)
+    if (!parameters || parameters->size < sizeof(DspAaFsrParameters))
         return nullptr;
     return queueFrame(frame, parameters);
 }
@@ -657,7 +663,7 @@ void* __cdecl DspAaQueueOptimalSettingsForBackend(uint64_t camera, void* deviceR
 
 int __cdecl DspAaGetOptimalSettings(uint64_t camera, DspAaOptimalSettings* output) {
     try {
-        if (!output || output->size != sizeof(DspAaOptimalSettings))
+        if (!output || output->size < sizeof(DspAaOptimalSettings))
             return 0;
         auto& state = service();
         std::lock_guard lock(state.queueMutex);
@@ -673,7 +679,7 @@ int __cdecl DspAaGetOptimalSettings(uint64_t camera, DspAaOptimalSettings* outpu
 
 int __cdecl DspAaGetFsrOptimalSettings(uint64_t camera, DspAaFsrOptimalSettings* output) {
     try {
-        if (!output || output->settings.size != sizeof(DspAaFsrOptimalSettings))
+        if (!output || output->settings.size < sizeof(DspAaFsrOptimalSettings))
             return 0;
         auto& state = service();
         std::lock_guard lock(state.queueMutex);
@@ -708,7 +714,7 @@ void* __cdecl DspAaQueueSupportForBackend(void* deviceResource, uint32_t backend
 
 int __cdecl DspAaGetSupport(void* token, DspAaSupport* output) {
     try {
-        if (!token || !output || output->size != sizeof(DspAaSupport))
+        if (!token || !output || output->size < sizeof(DspAaSupport))
             return 0;
         auto& state = service();
         std::lock_guard lock(state.queueMutex);
@@ -764,7 +770,7 @@ void __cdecl DspAaCancel(void* token) {
 }
 int __cdecl DspAaGetStatus(uint64_t camera, DspAaStatus* output) {
     try {
-        if (!output || output->size != sizeof(DspAaStatus))
+        if (!output || output->size < sizeof(DspAaStatus))
             return 0;
         auto& state = service();
         std::lock_guard lock(state.queueMutex);

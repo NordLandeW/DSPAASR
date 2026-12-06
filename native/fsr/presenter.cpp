@@ -568,27 +568,18 @@ void FsrPresenter::Impl::validateTemporal(const PresentationFrame& frame) const 
         if (distortion != DXGI_FORMAT_R16G16_FLOAT && distortion != DXGI_FORMAT_R32G32_FLOAT)
             throw std::invalid_argument("FSR distortion must be RG normalized forward UV displacement");
     }
-    for (float value : {frame.jitterX, frame.jitterY, frame.motionScaleX, frame.motionScaleY,
-                        frame.deltaMilliseconds, frame.cameraNear, frame.cameraFar, frame.verticalFov,
-                        frame.viewSpaceToMeters, frame.minLuminance, frame.maxLuminance})
+    for (float value :
+         {frame.jitterX, frame.jitterY, frame.motionScaleX, frame.motionScaleY, frame.deltaMilliseconds,
+          frame.cameraNear, frame.cameraFar, frame.verticalFov, frame.viewSpaceToMeters})
         if (!std::isfinite(value))
             throw std::invalid_argument("Non-finite FSR camera metadata");
-    if (frame.deltaMilliseconds <= 0 || frame.cameraNear <= 0 || frame.cameraFar <= frame.cameraNear ||
-        frame.verticalFov <= 0 || frame.verticalFov >= 3.14159265f || frame.viewSpaceToMeters <= 0 ||
-        frame.motionScaleX == 0 || frame.motionScaleY == 0 || frame.minLuminance < 0 ||
-        frame.maxLuminance <= frame.minLuminance)
-        throw std::invalid_argument("Invalid FSR camera/luminance metadata");
-    for (const auto* vector :
-         {&frame.cameraPosition, &frame.cameraUp, &frame.cameraRight, &frame.cameraForward}) {
-        float length = 0;
-        for (const auto value : *vector) {
-            if (!std::isfinite(value))
-                throw std::invalid_argument("Non-finite FSR camera basis");
-            length += value * value;
-        }
-        if (vector != &frame.cameraPosition && (length < .99f || length > 1.01f))
-            throw std::invalid_argument("FSR camera basis is not normalized");
-    }
+    if (frame.deltaMilliseconds < 0 || frame.cameraNear <= 0 || frame.cameraFar <= frame.cameraNear ||
+        frame.verticalFov <= 0 || frame.verticalFov >= 3.14159265f || frame.viewSpaceToMeters <= 0)
+        throw std::invalid_argument("Invalid FSR camera metadata");
+    if (frame.colorSpace != DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 &&
+        (!std::isfinite(frame.minLuminance) || !std::isfinite(frame.maxLuminance) || frame.minLuminance < 0 ||
+         frame.maxLuminance <= frame.minLuminance))
+        throw std::invalid_argument("Invalid FSR HDR luminance metadata");
     (void)transferFunction(frame.colorSpace);
     (void)generationRect(frame.generationRect, width, height);
 }

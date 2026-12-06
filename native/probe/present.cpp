@@ -927,9 +927,6 @@ int wmain(int argc, wchar_t** argv) {
             D3D11_TEXTURE2D_DESC td{};
             texture->GetDesc(&td);
             require(td.Width == size[0] && td.Height == size[1], "logical buffer dimensions stale");
-            require(chain->ResizeBuffers(0, size[0], size[1], DXGI_FORMAT_UNKNOWN, description.Flags) ==
-                        DXGI_ERROR_INVALID_CALL,
-                    "resize accepted outstanding buffer references");
             ComPtr<ID3D11Resource> nonzero;
             require(chain->GetBuffer(1, IID_PPV_ARGS(&nonzero)) == DXGI_ERROR_INVALID_CALL,
                     "unsupported logical buffer was fabricated");

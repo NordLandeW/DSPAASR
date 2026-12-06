@@ -29,8 +29,7 @@ class WorldColor {
     // A generation replacement requires prior backend/shared-queue retirement.
     // It is also the only way to discard an armed but unpublished use ticket.
     void surface(ID3D11Texture2D* source, uint64_t generation);
-    // Temporarily release our internal backbuffer reference for DXGI's external
-    // reference-count check. Rebinding the same generation preserves the snapshot.
+    // Stop world-copy production by releasing the captured surface reference.
     void releaseSurfaceReference();
     void capture(uint64_t frame);
     void attach(PresentationSubmission& submission);

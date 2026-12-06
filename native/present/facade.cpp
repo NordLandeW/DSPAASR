@@ -540,14 +540,6 @@ class Facade final : public IDXGISwapChain4 {
             return DXGI_ERROR_DEVICE_REMOVED;
         // Keep world-copy callbacks out of the entire drain/surface transition.
         auto graphics = s_->bridge->lock();
-        // D3D11 engines must release their cached views before resize. The COM
-        // resource reference count includes such views as well as GetBuffer refs.
-        s_->world->releaseSurfaceReference();
-        const auto references = s_->shadow.dx11->AddRef();
-        s_->shadow.dx11->Release();
-        s_->world->surface(s_->shadow.dx11.Get(), s_->generation);
-        if (references != 2)
-            return DXGI_ERROR_INVALID_CALL;
         try {
             auto next = s_->description;
             if (count)

@@ -1,6 +1,7 @@
 #include "present/channel.h"
 #include "present/display-layout.h"
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 namespace {
 void require(bool value, const char* text) {
@@ -59,9 +60,46 @@ int main() {
         require(channel->configure(configuration), "fixed analytical FSR selection rejected");
         configuration.mode = 1;
         require(!channel->configure(configuration), "analytical FSR accepted unsupported Dynamic mode");
+        // Inactive backend/mode fields must not cancel a valid active request.
+        configuration.mode = 0;
+        configuration.reflex = 99;
+        configuration.dynamicTargetFrameRate = std::numeric_limits<float>::quiet_NaN();
+        require(channel->configure(configuration), "FSR was blocked by unused DLSS options");
+        configuration.backend = 0;
+        configuration.mode = 99;
+        configuration.generatedFrames = 0;
+        require(channel->configure(configuration), "Native mode was blocked by unused generation options");
+        const auto nativeOptions = channel->configuration();
+        require(nativeOptions.backend == 0 && nativeOptions.mode == 99 && nativeOptions.reflex == 99 &&
+                    nativeOptions.generatedFrames == 0,
+                "Inactive options were overwritten instead of preserved");
+        configuration.backend = 2;
+        configuration.mode = 0;
+        configuration.reflex = 1;
+        configuration.generatedFrames = 3;
+        require(channel->configure(configuration), "Fixed DLSS was blocked by an unused Dynamic target");
+        configuration.mode = 1;
+        configuration.generatedFrames = 0;
+        configuration.dynamicTargetFrameRate = 120;
+        require(channel->configure(configuration), "Dynamic DLSS was blocked by an unused fixed multiplier");
+        const auto dynamicOptions = channel->configuration();
+        require(dynamicOptions.mode == 1 && dynamicOptions.generatedFrames == 0 &&
+                    dynamicOptions.dynamicTargetFrameRate == 120,
+                "Dynamic configuration was changed while being accepted");
+        configuration.dynamicTargetFrameRate = std::numeric_limits<float>::quiet_NaN();
+        require(!channel->configure(configuration), "Invalid active Dynamic target was accepted");
+        require(channel->configuration().revision == dynamicOptions.revision,
+                "Rejected configuration changed the active revision");
+        configuration.mode = 0;
+        require(!channel->configure(configuration), "Zero active fixed multiplier was accepted");
+        configuration.generatedFrames = 1;
+        configuration.reflex = 3;
+        require(!channel->configure(configuration), "Invalid active Reflex mode was accepted");
         DspAaPresentationInputs input{};
-        input.size = sizeof(input);
+        input.size = sizeof(input) + 16;
         input.version = DspAaPresentationAbiVersion;
+        input.reserved = 99;
+        input.flags = 0x80000000u; // Unconsumed metadata must not reject the known input fields.
         input.applicationFrameId = second.applicationFrameId;
         input.generation = 8;
         auto token = dspaa::queuePresentationInputs(&input);

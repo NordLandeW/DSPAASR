@@ -303,22 +303,31 @@ void observeChain(IDXGISwapChain* chain, IUnknown* suppliedDevice) noexcept {
 extern "C" __declspec(dllexport) int __cdecl DspAaBootstrapPresentation(
     uint32_t abi, const wchar_t* runtimeDirectory, const wchar_t* dataDirectory, uint32_t mode) noexcept {
     try {
-        if (abi != dspaaPresentationBootstrapAbi || !runtimeDirectory || !dataDirectory || mode > 1) return 0;
+        if (!runtimeDirectory || !dataDirectory || mode > 1)
+            return 0;
         auto& s = state();
         unsigned expected = 0;
         if (!s.initialization.compare_exchange_strong(expected, 1)) return expected == 2 ? 1 : 0;
         s.mode = mode;
         s.runtime = std::filesystem::absolute(runtimeDirectory);
-        std::filesystem::create_directories(dataDirectory);
+        std::error_code directoryError;
+        std::filesystem::create_directories(dataDirectory, directoryError);
         const auto path = std::filesystem::path(dataDirectory) / "presentation.jsonl";
         s.log = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
                             FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (s.log == INVALID_HANDLE_VALUE) return 0;
+        if (s.log == INVALID_HANDLE_VALUE)
+            OutputDebugStringA(
+                "DSPAASR: presentation trace is unavailable; continuing without file logging.\n");
         LARGE_INTEGER frequency{};
         QueryPerformanceFrequency(&frequency);
         trace("preinit", "\"abi\":%u,\"mode\":\"%s\",\"pid\":%lu,\"frequency\":%lld",
               abi, mode ? "present" : "trace", GetCurrentProcessId(), frequency.QuadPart);
-        if (mode) dspaa::initializePresentationRuntime(s.runtime, dataDirectory, facadeLog);
+        if (mode)
+            dspaa::initializePresentationRuntime(s.runtime,
+                                                 s.log == INVALID_HANDLE_VALUE
+                                                     ? std::filesystem::path{}
+                                                     : std::filesystem::path(dataDirectory),
+                                                 facadeLog);
         const auto initialized = MH_Initialize();
         if (initialized != MH_OK) {
             trace("hook.initializeFailed", "\"status\":\"%s\"", MH_StatusToString(initialized));

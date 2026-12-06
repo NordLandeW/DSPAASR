@@ -88,7 +88,6 @@ void SlRuntimeState::initialize() {
     DSPAA_SL_EXPORT(loaded, slIsFeatureLoaded); DSPAA_SL_EXPORT(load, slSetFeatureLoaded);
     DSPAA_SL_EXPORT(feature, slGetFeatureFunction); DSPAA_SL_EXPORT(newFrame, slGetNewFrameToken);
     DSPAA_SL_EXPORT(constants, slSetConstants); DSPAA_SL_EXPORT(tags, slSetTagForFrame);
-    DSPAA_SL_EXPORT(freeResources, slFreeResources);
 #undef DSPAA_SL_EXPORT
     pluginPaths[0] = pluginPath.c_str();
     preferences.pathsToPlugins = pluginPaths; preferences.numPathsToPlugins = 1;
@@ -115,12 +114,21 @@ void SlRuntimeState::initialize() {
 void SlRuntimeState::featureFunctions() {
     if (reflexSupported) {
         api.sleep = featureFunction<PFun_slReflexSleep>(api, sl::kFeatureReflex, "slReflexSleep");
-        api.reflexState = featureFunction<PFun_slReflexGetState>(api, sl::kFeatureReflex, "slReflexGetState");
+        try {
+            api.reflexState =
+                featureFunction<PFun_slReflexGetState>(api, sl::kFeatureReflex, "slReflexGetState");
+        } catch (const std::exception& error) {
+            report(error.what());
+        }
         api.reflexOptions = featureFunction<PFun_slReflexSetOptions>(api, sl::kFeatureReflex, "slReflexSetOptions");
     }
     if (pclSupported) {
         api.marker = featureFunction<PFun_slPCLSetMarker>(api, sl::kFeaturePCL, "slPCLSetMarker");
-        api.pclState = featureFunction<PFun_slPCLGetState>(api, sl::kFeaturePCL, "slPCLGetState");
+        try {
+            api.pclState = featureFunction<PFun_slPCLGetState>(api, sl::kFeaturePCL, "slPCLGetState");
+        } catch (const std::exception& error) {
+            report(error.what());
+        }
         api.pclOptions = featureFunction<PFun_slPCLSetOptions>(api, sl::kFeaturePCL, "slPCLSetOptions");
     }
     if (dlssLoaded) {
@@ -168,17 +176,29 @@ void SlRuntimeState::attach(ID3D12Device* nativeDevice, IDXGIFactory* nativeFact
     if (reflexSupported) {
         // Attaching capability services is not ownership of active Reflex pacing.
         applyReflex(SlReflexMode::Off, 0);
-        sl::ReflexState state{};
-        slCheck(api.reflexState(state), "Query Reflex capabilities");
-        lowLatencyAvailable = state.lowLatencyAvailable;
-        flashIndicatorDriverControlled = state.flashIndicatorDriverControlled;
+        if (api.reflexState) {
+            sl::ReflexState state{};
+            const auto result = api.reflexState(state);
+            if (result == sl::Result::eOk) {
+                lowLatencyAvailable = state.lowLatencyAvailable;
+                flashIndicatorDriverControlled = state.flashIndicatorDriverControlled;
+            } else {
+                report(("Reflex diagnostic state query: " + slError(result)).c_str());
+            }
+        }
     }
     if (pclSupported) {
         sl::PCLOptions options{}; // Use the custom message, never reserve F13-F15.
         slCheck(api.pclOptions(options), "Set initial PCL options");
-        sl::PCLState state{};
-        slCheck(api.pclState(state), "Query PCL ping message");
-        statsWindowMessage = state.statsWindowMessage;
+        if (api.pclState) {
+            sl::PCLState state{};
+            const auto result = api.pclState(state);
+            if (result == sl::Result::eOk) {
+                statsWindowMessage = state.statsWindowMessage;
+            } else {
+                report(("PCL diagnostic state query: " + slError(result)).c_str());
+            }
+        }
     }
     std::lock_guard lock(frameMutex);
     attached = true;

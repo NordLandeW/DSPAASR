@@ -626,8 +626,8 @@ bool SlPresenter::Impl::eligible(const PresentationFrame& frame, const PresentAr
         return reject("This DLSS FG mode cannot preserve the requested VSync interval");
     if (!contentArea(frame.generationRect, description.Width, description.Height, view.area))
         return reject("SL generation rectangle is outside the output or has non-positive area");
-    if (view.area.width < observation.minimumDimension || view.area.height < observation.minimumDimension)
-        return reject("The content rectangle is below this runtime's minimum FG dimension");
+    if (description.Width < observation.minimumDimension || description.Height < observation.minimumDimension)
+        return reject("The swapchain backbuffer is below this runtime's minimum FG dimension");
     if (description.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ||
         colorSpace == DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709)
         return reject(

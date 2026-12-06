@@ -42,7 +42,6 @@ struct SlApi {
     PFun_slGetNewFrameToken* newFrame = nullptr;
     PFun_slSetConstants* constants = nullptr;
     PFun_slSetTagForFrame* tags = nullptr;
-    PFun_slFreeResources* freeResources = nullptr;
     PFun_slDLSSGGetState* dlssState = nullptr;
     PFun_slDLSSGSetOptions* dlssOptions = nullptr;
     PFun_slReflexSleep* sleep = nullptr;

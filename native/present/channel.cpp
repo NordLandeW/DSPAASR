@@ -113,9 +113,14 @@ PresentationChannel::PresentationChannel(std::shared_ptr<SlRuntime> runtime, boo
     message(status_, "Native presentation; frame generation is off");
 }
 bool PresentationChannel::configure(const DspAaPresentationConfiguration& value) {
-    if (value.backend > 2 || value.mode > 1 || value.reflex > 2 || !value.generatedFrames ||
-        !std::isfinite(value.dynamicTargetFrameRate) || value.dynamicTargetFrameRate < 0 ||
-        (value.backend == 1 && (value.mode || value.generatedFrames != 1)))
+    if (value.backend > 2)
+        return false;
+    if (value.backend == 1 && (value.mode || value.generatedFrames != 1))
+        return false;
+    if (value.backend == 2 &&
+        (value.mode > 1 || value.reflex > 2 || (value.mode == 0 && !value.generatedFrames) ||
+         (value.mode == 1 &&
+          (!std::isfinite(value.dynamicTargetFrameRate) || value.dynamicTargetFrameRate < 0))))
         return false;
     std::lock_guard lock(mutex_);
     if (!attached_)
@@ -246,12 +251,14 @@ DspAaPresentationStatus PresentationChannel::status() const {
 }
 void* queuePresentationInputs(const DspAaPresentationInputs* value) {
     try {
-        if (!value || value->size != sizeof(*value) || value->version != DspAaPresentationAbiVersion ||
-            !value->applicationFrameId || value->reserved || (value->flags & ~63u))
+        if (!value || value->size < sizeof(*value) || value->version != DspAaPresentationAbiVersion ||
+            !value->applicationFrameId)
             return nullptr;
         auto channel = dspaa::presentationChannel();
         if (!channel)
             return nullptr;
+        if (value->reserved || (value->flags & ~63u))
+            OutputDebugStringA("DSPAASR: ignoring unconsumed presentation input metadata.\n");
         auto submission = std::make_unique<dspaa::PresentationSubmission>();
         submission->metadata = *value;
         void* resources[] = {value->hudless, value->depth, value->motion, value->fsrDistortion,

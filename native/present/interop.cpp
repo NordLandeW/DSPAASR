@@ -10,7 +10,7 @@ uint32_t __cdecl DspAaGetPresentationAbiVersion() {
 int __cdecl DspAaConfigurePresentation(const DspAaPresentationConfiguration* value) {
     try {
         auto channel = dspaa::presentationChannel();
-        return value && value->size == sizeof(*value) && value->version == DspAaPresentationAbiVersion &&
+        return value && value->size >= sizeof(*value) && value->version == DspAaPresentationAbiVersion &&
                channel && channel->configure(*value);
     } catch (...) {
         return 0;
@@ -19,7 +19,7 @@ int __cdecl DspAaConfigurePresentation(const DspAaPresentationConfiguration* val
 int __cdecl DspAaBeginPresentationFrame(DspAaPresentationBegin* value) {
     try {
         auto channel = dspaa::presentationChannel();
-        return value && value->size == sizeof(*value) && value->version == DspAaPresentationAbiVersion &&
+        return value && value->size >= sizeof(*value) && value->version == DspAaPresentationAbiVersion &&
                channel && channel->begin(*value);
     } catch (...) {
         return 0;
@@ -44,7 +44,7 @@ DspAaRenderEvent __cdecl DspAaGetPresentationRenderEvent() {
 }
 int __cdecl DspAaGetPresentationStatus(DspAaPresentationStatus* value) {
     try {
-        if (!value || value->size != sizeof(*value))
+        if (!value || value->size < sizeof(*value))
             return 0;
         if (auto channel = dspaa::presentationChannel())
             *value = channel->status();

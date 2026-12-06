@@ -27,6 +27,7 @@ void validateConfiguration(const DlssConfiguration& config) {
         throw std::invalid_argument("DLAA requires native 1:1 input/output dimensions.");
     }
     switch (config.preset) {
+    case NVSDK_NGX_DLSS_Hint_Render_Preset_Default:
     case NVSDK_NGX_DLSS_Hint_Render_Preset_E:
     case NVSDK_NGX_DLSS_Hint_Render_Preset_F:
     case NVSDK_NGX_DLSS_Hint_Render_Preset_J:
@@ -35,7 +36,7 @@ void validateConfiguration(const DlssConfiguration& config) {
     case NVSDK_NGX_DLSS_Hint_Render_Preset_M:
         break;
     default:
-        throw std::invalid_argument("An explicit non-reserved DLSS preset is required.");
+        throw std::invalid_argument("A default or non-reserved DLSS preset is required.");
     }
 }
 } // namespace
@@ -47,7 +48,8 @@ NgxDevice::NgxDevice(ID3D11Device* device, const std::filesystem::path& runtimeD
     if (!device)
         throw std::invalid_argument("NGX requires a D3D11 device.");
     const auto runtime = std::filesystem::absolute(runtimeDirectory);
-    std::filesystem::create_directories(dataDirectory);
+    std::error_code directoryError;
+    std::filesystem::create_directories(dataDirectory, directoryError);
     device->GetImmediateContext(&context_);
     const auto runtimeString = runtime.wstring();
     const wchar_t* paths[] = {runtimeString.c_str()};
@@ -110,10 +112,9 @@ DlssOptimalSettings NgxDevice::optimalSettings(unsigned outputWidth, unsigned ou
             NVSDK_NGX_D3D11_DestroyParameters(capabilities);
         throw;
     }
-    if (!settings.minWidth || !settings.minHeight || settings.minWidth > settings.optimalWidth ||
-        settings.minHeight > settings.optimalHeight || settings.optimalWidth > settings.maxWidth ||
-        settings.optimalHeight > settings.maxHeight || settings.maxWidth > outputWidth ||
-        settings.maxHeight > outputHeight)
+    if (!settings.optimalWidth || !settings.optimalHeight ||
+        settings.optimalWidth > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION ||
+        settings.optimalHeight > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
         throw std::runtime_error("NGX returned invalid or unsupported optimal dimensions.");
     return settings;
 }
