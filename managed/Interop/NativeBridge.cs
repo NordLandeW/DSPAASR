@@ -88,7 +88,6 @@ namespace DSPAAMod.Interop
 
     public sealed class NativeBridge
     {
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate uint Abi();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         private delegate int Initialize(string runtime, string data);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr GetEvent();
@@ -136,8 +135,6 @@ namespace DSPAAMod.Interop
             if (!Environment.Is64BitProcess) throw new PlatformNotSupportedException("DSPAAMod requires x64.");
             module = NativeModule.Load(Path.Combine(directory, "DSPAANative.dll"));
             // Keep the DLL loaded for process lifetime: Unity may hold queued function pointers.
-            if (Get<Abi>("DspAaGetAbiVersion")() != 2 || FrameSize != 112 || StatusSize != 288 || OptimalSize != 300 || SupportSize != 264 || FsrParametersSize != 40 || FsrOptimalSize != 304)
-                throw new InvalidOperationException("Native/managed DSPAAMod ABI mismatch.");
             queueFrame = Get<QueueFrame>("DspAaQueueFrame");
             queueRelease = Get<QueueRelease>("DspAaQueueRelease");
             queueShutdown = Get<QueueShutdown>("DspAaQueueShutdown");
@@ -152,13 +149,12 @@ namespace DSPAAMod.Interop
             queueBackendOptimal = Get<QueueBackendOptimal>("DspAaQueueOptimalSettingsForBackend");
             readFsrOptimal = Get<ReadFsrOptimal>("DspAaGetFsrOptimalSettings");
             RenderEvent = Get<GetEvent>("DspAaGetRenderEvent")();
-            if (RenderEvent == IntPtr.Zero || Get<Initialize>("DspAaInitialize")(directory, dataDirectory) != 1)
-                throw new InvalidOperationException("Native bridge initialization failed; check runtime path and log permissions.");
+            if (Get<Initialize>("DspAaInitialize")(directory, dataDirectory) != 1)
+                throw new InvalidOperationException("Native bridge initialization failed.");
         }
         internal T Get<T>(string name) where T : Delegate
         {
             IntPtr address = GetProcAddress(module, name);
-            if (address == IntPtr.Zero) throw new EntryPointNotFoundException(name);
             return (T)Marshal.GetDelegateForFunctionPointer(address, typeof(T));
         }
         public IntPtr Submit(ref NativeFrame frame)

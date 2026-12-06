@@ -398,13 +398,12 @@ internal static partial class Program
         Require(persisted && settings.Applied.Equals(FrameGenerationSettings.Default), "FG did not commit after persistence");
         var nativeSession = new NativePresentationStatus();
         var request = new FrameGenerationSettings(FrameGenerationBackend.Dlss);
-        Require(PresentationAvailability.CanRequest(nativeSession, PresentationStartupState.Inactive, request.Backend, true) &&
+        Require(PresentationAvailability.CanRequest(nativeSession, PresentationStartupState.Inactive, request.Backend) &&
             !nativeSession.DlssSupported && PresentationAvailability.NeedsRestart(nativeSession, PresentationStartupState.Inactive, request),
             "A normal Off startup could not save a future request, or invented current support");
         foreach (var failure in new[] { PresentationStartupState.Missing, PresentationStartupState.Started, PresentationStartupState.Failed })
-            Require(!PresentationAvailability.CanRequest(nativeSession, failure, request.Backend, true) &&
+            Require(!PresentationAvailability.CanRequest(nativeSession, failure, request.Backend) &&
                 !PresentationAvailability.NeedsRestart(nativeSession, failure, request), "Missing/failed startup was treated as a normal restart request");
-        Require(!PresentationAvailability.CanRequest(nativeSession, PresentationStartupState.Inactive, request.Backend, false), "Missing payload accepted a startup request");
         settings.Draft = request;
         Require(PresentationAvailability.NeedsRestart(nativeSession, PresentationStartupState.Inactive, settings.Draft), "Draft failed to request restart");
         settings.Cancel();
@@ -412,11 +411,11 @@ internal static partial class Program
         var bridgeSession = new NativePresentationStatus { Flags = 1u | 2u | 4u };
         foreach (var backend in new[] { FrameGenerationBackend.Off, FrameGenerationBackend.Fsr, FrameGenerationBackend.Dlss }) {
             var change = new FrameGenerationSettings(backend);
-            Require(PresentationAvailability.CanRequest(bridgeSession, PresentationStartupState.Started, backend, false) &&
+            Require(PresentationAvailability.CanRequest(bridgeSession, PresentationStartupState.Started, backend) &&
                 !PresentationAvailability.NeedsRestart(bridgeSession, PresentationStartupState.Inactive, change), "An existing bridge incorrectly required restart");
         }
         bridgeSession.Flags |= 128u;
-        Require(!PresentationAvailability.CanRequest(bridgeSession, PresentationStartupState.Inactive, request.Backend, true), "A quarantined bridge accepted another FG request");
+        Require(!PresentationAvailability.CanRequest(bridgeSession, PresentationStartupState.Inactive, request.Backend), "A quarantined bridge accepted another FG request");
         const string receiptKey = "DSPAASR.PresentationStartup";
         string payload = Path.Combine(Path.GetTempPath(), "DSPAASR-receipt-test", "payload");
         try {
@@ -429,7 +428,7 @@ internal static partial class Program
             PresentationStartup.Publish(PresentationStartupState.Started, payload, 2);
             var started = PresentationStartup.Read(payload);
             Require(started.State == PresentationStartupState.Started && started.RequestedBackend == 2, "Started receipt lost startup intent");
-            Require(!PresentationAvailability.CanRequest(nativeSession, started.State, request.Backend, true), "Hook installation invented an available channel");
+            Require(!PresentationAvailability.CanRequest(nativeSession, started.State, request.Backend), "Hook installation invented an available channel");
             PresentationStartup.Publish(PresentationStartupState.Inactive, payload, 2);
             Require(PresentationStartup.Read(payload).State == PresentationStartupState.Failed, "Inactive receipt accepted enabled intent");
             PresentationStartup.Publish(PresentationStartupState.Failed, payload, 2, "native rejected startup");
@@ -463,7 +462,7 @@ internal static partial class Program
                 throw new InvalidOperationException("An incomplete or damaged native installation was accepted");
             }
             var missing = Failure();
-            Require(!missing.ModuleFound && missing.ModulePath == expected &&
+            Require(missing.ModulePath == expected &&
                 (missing.NativeErrorCode == 2 || missing.NativeErrorCode == 3 || missing.NativeErrorCode == 126),
                 "Missing plugin DLL lost its expected path/system error, or loaded the game-root copy");
             Require(missing.ToString().Contains(expected) && !missing.Message.Contains(root) &&

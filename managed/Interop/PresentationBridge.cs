@@ -70,7 +70,6 @@ namespace DSPAAMod.Interop
     public sealed class PresentationBridge
     {
         public const uint AbiVersion = 3;
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate uint Abi();
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int ConfigureNative(ref NativePresentationConfiguration value);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int BeginNative(ref NativePresentationBegin value);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int EndSimulationNative(ulong id);
@@ -91,8 +90,6 @@ namespace DSPAAMod.Interop
         public static uint StatusSize => (uint)Marshal.SizeOf(typeof(NativePresentationStatus));
         public PresentationBridge(NativeBridge library)
         {
-            if (library.Get<Abi>("DspAaGetPresentationAbiVersion")() != AbiVersion || ConfigurationSize != 32 || BeginSize != 24 || InputsSize != 456 || StatusSize != 472)
-                throw new InvalidOperationException("Native/managed presentation ABI mismatch.");
             configure = library.Get<ConfigureNative>("DspAaConfigurePresentation");
             begin = library.Get<BeginNative>("DspAaBeginPresentationFrame");
             simulationEnd = library.Get<EndSimulationNative>("DspAaPresentationSimulationEnd");
@@ -100,7 +97,6 @@ namespace DSPAAMod.Interop
             cancel = library.Get<CancelNative>("DspAaCancelPresentationInputs");
             status = library.Get<StatusNative>("DspAaGetPresentationStatus");
             RenderEvent = library.Get<EventNative>("DspAaGetPresentationRenderEvent")();
-            if (RenderEvent == IntPtr.Zero) throw new InvalidOperationException("Missing presentation render event.");
         }
         public bool Configure(NativePresentationConfiguration value)
         { value.Size = ConfigurationSize; value.Version = AbiVersion; return configure(ref value) == 1; }

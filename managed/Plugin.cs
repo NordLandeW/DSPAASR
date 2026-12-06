@@ -26,16 +26,7 @@ namespace DSPAAMod
         internal bool CanRequestFrameGeneration(FrameGenerationBackend backend)
         {
             if (Presentation == null) return backend == FrameGenerationBackend.Off;
-            var caps = Presentation?.Status ?? default;
-            if (caps.Available || backend == FrameGenerationBackend.Off)
-                return PresentationAvailability.CanRequest(caps, StartupState, backend, false);
-            string directory = Path.GetDirectoryName(Info.Location);
-            bool Has(string name) => File.Exists(Path.Combine(directory, name));
-            bool present = backend == FrameGenerationBackend.Fsr ?
-                Has("amd_fidelityfx_loader_dx12.dll") && Has("amd_fidelityfx_framegeneration_dx12.dll") :
-                Has("sl.interposer.dll") && Has("sl.common.dll") && Has("sl.dlss_g.dll") &&
-                Has("sl.reflex.dll") && Has("sl.pcl.dll") && Has("nvngx_dlssg.dll");
-            return PresentationAvailability.CanRequest(caps, StartupState, backend, present);
+            return PresentationAvailability.CanRequest(Presentation.Status, StartupState, backend);
         }
         private ConfigEntry<AaTechnique> technique;
         private ConfigEntry<ModelSelection> model;

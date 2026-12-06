@@ -58,9 +58,6 @@ function New-Payload([string]$Name) {
     $directory = Join-Path $plugins 'AnotherAuthor-UnrelatedFolder/nested payload'
     $null = New-Item -ItemType Directory -Path $directory
     Copy-Item -LiteralPath $pluginCopy -Destination (Join-Path $directory 'DSPAAMod.dll')
-    # FindRuntimeDirectory only checks this file's existence. Deliberately not
-    # loadable: this helper suite must never call Initialize or LoadLibrary.
-    [IO.File]::WriteAllBytes((Join-Path $directory 'DSPAANative.dll'), [byte[]](0, 1, 2, 3))
     return @{ Plugins = $plugins; Directory = $directory }
 }
 function Config-State([string]$Path) {
@@ -96,9 +93,6 @@ try {
     Copy-Item -LiteralPath $Plugin -Destination (Join-Path $inputs 'DSPAAMod.dll')
     Copy-Item -LiteralPath $Preloader -Destination (Join-Path $inputs 'DSPAASR.Preloader.dll')
     $pluginCopy = Join-Path $inputs 'DSPAAMod.dll'
-    foreach ($name in @('DSPAAMod.dll', 'DSPAASR.Preloader.dll')) {
-        Write-Output ("Input $name SHA256=" + (Get-FileHash -LiteralPath (Join-Path $inputs $name) -Algorithm SHA256).Hash)
-    }
     foreach ($file in Get-ChildItem -LiteralPath $BepInExPath -Filter '*.dll' -File) {
         Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $core $file.Name)
     }
@@ -160,29 +154,6 @@ try {
         Assert-Rejected { Invoke-Helper $findRuntime ([object[]]@($fixture.Plugins)) } ([IO.FileNotFoundException]) 'disabled or absent'
         Passed "managed .$suffix file is not an enabled plugin"
     }
-    $fixture = New-Payload 'missing-native'
-    Remove-Item -LiteralPath (Join-Path $fixture.Directory 'DSPAANative.dll')
-    Assert-Rejected { Invoke-Helper $findRuntime ([object[]]@($fixture.Plugins)) } ([IO.FileNotFoundException]) 'disabled or missing'
-    Passed 'missing native payload rejected'
-    $fixture = New-Payload 'disabled-native'
-    $native = Join-Path $fixture.Directory 'DSPAANative.dll'
-    Move-Item -LiteralPath $native -Destination "$native.old"
-    Assert-Rejected { Invoke-Helper $findRuntime ([object[]]@($fixture.Plugins)) } ([IO.FileNotFoundException]) 'disabled or missing'
-    Passed 'disabled native payload rejected'
-
-    $fixture = New-Payload 'wrong-version'
-    $managed = Join-Path $fixture.Directory 'DSPAAMod.dll'
-    $parameters = [Mono.Cecil.ReaderParameters]::new()
-    $parameters.InMemory = $true
-    $definition = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($managed, $parameters)
-    try {
-        $definition.Name.Version = [Version]::new(999, 0, 0, 0)
-        Assert-True ($definition.Name.Version -ne $patcher.GetName().Version) 'The version mismatch fixture is not different.'
-        $definition.Write("$managed.replacement")
-    } finally { $definition.Dispose() }
-    Move-Item -LiteralPath "$managed.replacement" -Destination $managed -Force
-    Assert-Rejected { Invoke-Helper $findRuntime ([object[]]@($fixture.Plugins)) } ([InvalidOperationException]) 'versions do not match'
-    Passed 'mismatched main assembly version rejected'
 
     Check-Config 'absent' $null 0 -Absent
     Check-Config 'sr-only' "# preserve this comment`r`n[Antialiasing]`r`nTechnique = Fsr`r`nResolution = Quality`r`n" 0

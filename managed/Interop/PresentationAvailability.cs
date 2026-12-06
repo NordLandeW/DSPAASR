@@ -6,14 +6,14 @@ namespace DSPAAMod.Interop
     internal static class PresentationAvailability
     {
         internal static bool CanRequest(NativePresentationStatus caps, PresentationStartupState startup,
-            FrameGenerationBackend backend, bool runtimeFilesPresent)
+            FrameGenerationBackend backend)
         {
             if (backend == FrameGenerationBackend.Off) return true;
             if (caps.Quarantined) return false;
             if (caps.Available)
                 return backend == FrameGenerationBackend.Fsr ? caps.FsrRuntimePresent :
                     backend == FrameGenerationBackend.Dlss && caps.DlssSupported;
-            return startup == PresentationStartupState.Inactive && runtimeFilesPresent &&
+            return startup == PresentationStartupState.Inactive &&
                 (backend == FrameGenerationBackend.Fsr || backend == FrameGenerationBackend.Dlss);
         }
         internal static bool NeedsRestart(NativePresentationStatus caps, PresentationStartupState startup,

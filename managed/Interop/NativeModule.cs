@@ -20,7 +20,7 @@ namespace DSPAAMod.Interop
             if (module == IntPtr.Zero)
             {
                 int error = Marshal.GetLastWin32Error();
-                throw new NativeModuleLoadException(error, path, File.Exists(path));
+                throw new NativeModuleLoadException(error, path);
             }
             return module;
         }
@@ -29,32 +29,14 @@ namespace DSPAAMod.Interop
     internal sealed class NativeModuleLoadException : Win32Exception
     {
         internal string ModulePath { get; }
-        internal bool ModuleFound { get; }
-
-        internal NativeModuleLoadException(int error, string path, bool found)
-            : base(error, Describe(error, found))
+        internal NativeModuleLoadException(int error, string path)
+            : base(error, "Cannot load DSPAANative.dll (Windows error " + error + ": " +
+                new Win32Exception(error).Message + "). See BepInEx/LogOutput.log.")
         {
             ModulePath = path;
-            ModuleFound = found;
-        }
-
-        private static string Describe(int error, bool found)
-        {
-            string hint;
-            if ((error == 2 || error == 3 || error == 126) && !found)
-                hint = "Keep the complete package beside DSPAAMod.dll in the plugin folder.";
-            else if (error == 126)
-                hint = "The file exists; a required dependency may be missing.";
-            else if (error == 193 || error == 216)
-                hint = "Check for a damaged or non-x64 DLL and reinstall the complete package.";
-            else
-                hint = "Check the installation and Windows file access.";
-            return "Cannot load DSPAANative.dll (Windows error " + error + ": " +
-                new Win32Exception(error).Message + "). " + hint + " See BepInEx/LogOutput.log.";
         }
 
         public override string ToString() => base.ToString() + Environment.NewLine +
-            "Expected native module: " + ModulePath + Environment.NewLine +
-            "File present at diagnostic check: " + ModuleFound;
+            "Expected native module: " + ModulePath;
     }
 }

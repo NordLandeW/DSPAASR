@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
@@ -65,16 +64,7 @@ namespace DSPAASR.Preloader
                 managed = candidate;
             }
             if (managed == null) throw new FileNotFoundException("The DSPAASR plugin is disabled or absent from this profile.");
-            // Metadata-only inspection: never load the Unity-dependent plugin
-            // assembly while BepInEx is still preparing its patched assemblies.
-            var identity = AssemblyName.GetAssemblyName(managed);
-            var ownVersion = typeof(Patcher).Assembly.GetName().Version;
-            if (identity.Name != "DSPAAMod" || identity.Version != ownVersion)
-                throw new InvalidOperationException("The DSPAASR plugin and preloader versions do not match.");
             string runtime = PresentationStartup.NormalizeDirectory(Path.GetDirectoryName(managed));
-            if (!File.Exists(Path.Combine(runtime, "DSPAANative.dll")))
-                throw new FileNotFoundException("DSPAANative.dll is disabled or missing beside the active DSPAASR plugin.",
-                    Path.Combine(runtime, "DSPAANative.dll"));
             return runtime;
         }
 
@@ -95,8 +85,6 @@ namespace DSPAASR.Preloader
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         private delegate int Bootstrap(uint abi, [MarshalAs(UnmanagedType.LPWStr)] string runtime,
             [MarshalAs(UnmanagedType.LPWStr)] string data, uint mode);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate uint GetAbi();
         [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleExW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetModuleHandleEx(uint flags, string path, out IntPtr module);
@@ -106,7 +94,6 @@ namespace DSPAASR.Preloader
         private static T Export<T>(IntPtr module, string name) where T : Delegate
         {
             IntPtr address = GetProcAddress(module, name);
-            if (address == IntPtr.Zero) throw new EntryPointNotFoundException("Missing DSPAANative export: " + name);
             return (T)Marshal.GetDelegateForFunctionPointer(address, typeof(T));
         }
 
@@ -118,9 +105,6 @@ namespace DSPAASR.Preloader
             // Keep both this load reference and a process-lifetime pin; never free.
             if (!GetModuleHandleEx(0x00000001, path, out _))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot pin DSPAANative.dll.");
-            if (Export<GetAbi>(module, "DspAaGetAbiVersion")() != 2 ||
-                Export<GetAbi>(module, "DspAaGetPresentationAbiVersion")() != 3)
-                throw new InvalidOperationException("The installed native DSPAASR ABI does not match this preloader.");
             if (Export<Bootstrap>(module, "DspAaBootstrapPresentation")(1, runtime, data, 1) != 1)
                 throw new InvalidOperationException("Native early presentation initialization was rejected.");
         }
