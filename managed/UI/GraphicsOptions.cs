@@ -199,8 +199,9 @@ namespace DSPAAMod.UI
             control.ItemsData = new List<int>();
             for (int i = 0; i < items.Length; ++i) control.ItemsData.Add(i);
             control.UpdateItems();
-            control.itemIndex = index;
-            if (index < 0) {
+            bool missing = index < 0 || index >= items.Length;
+            control.itemIndex = missing ? -1 : index;
+            if (missing) {
                 // SetState copies the input into the visible label every frame.
                 // Keep an honest caption without adding an unselectable list item.
                 control.m_Input.text = missingCaption;

@@ -280,9 +280,12 @@ namespace DSPAAMod.Game
             information = info;
             setJitter = AccessTools.MethodDelegate<Action<TaaComponent, Vector2>>(AccessTools.PropertySetter(typeof(TaaComponent), "jitterVector"));
             for (int i = 0; i < supportQueries.Length; ++i)
+            {
                 supportQueries[i] = new SupportQuery { Availability = UpscalerAvailability.ForPlatform(
                     SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11, SystemInfo.graphicsDeviceVendorID,
                     SystemInfo.supportsMotionVectors, SystemInfo.supportsComputeShaders, (UpscalerBackend)i) };
+                if (supportQueries[i].Availability.Detail.Length != 0) information(supportQueries[i].Availability.Detail);
+            }
             Canvas.preWillRenderCanvases += PrepareCanvasNavigation;
         }
         public void RequestUpscalerSupport() { supportRequested = true; }
@@ -376,9 +379,8 @@ namespace DSPAAMod.Game
                 if (state.Faulted) { if (state.Presenter) state.Presenter.enabled = false; return; }
                 try
                 {
-                    if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || !SystemInfo.supportsMotionVectors ||
-                        !SystemInfo.supportsComputeShaders || (!FsrSelected && SystemInfo.graphicsDeviceVendorID != 0x10de) || camera.stereoEnabled)
-                        throw new NotSupportedException(BackendName + " requires compatible D3D11, motion vectors, compute support and a non-stereo camera.");
+                    if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 || !SystemInfo.supportsMotionVectors || camera.stereoEnabled)
+                        throw new NotSupportedException(BackendName + " requires D3D11, motion vectors and a non-stereo camera.");
                     if (FsrSelected && camera.orthographic)
                         throw new NotSupportedException("FSR's depth reconstruction requires a perspective camera.");
                     if (behaviour.profile.debugViews.willInterrupt) return;

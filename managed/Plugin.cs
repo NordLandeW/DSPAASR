@@ -56,9 +56,7 @@ namespace DSPAAMod
                     "FSR RCAS sharpening, 0 (disabled) to 1 (maximum). Independent of DLSS model. Changing this file requires restart.");
                 captureShortcut = Config.Bind("Diagnostics", "CaptureShortcut", new KeyboardShortcut(KeyCode.F10, KeyCode.LeftControl, KeyCode.LeftShift),
                     "Explicitly trace two Unity frames in LogOutput.log and capture consecutive DLSS submissions (raw color/depth/motion/output) into BepInEx/cache/DSPAAMod/captures. An incomplete pair fails at the end of the trace window. Nothing runs until this shortcut is pressed; captures can be large. Changing this file requires restart.");
-                AaSettings initial;
-                try { initial = new AaSettings(technique.Value, model.Value, resolution.Value, fsrSharpness.Value); }
-                catch (ArgumentOutOfRangeException) { initial = AaSettings.Default; Logger.LogWarning("Invalid settings; using safe defaults without overwriting the config."); }
+                var initial = new AaSettings(technique.Value, model.Value, resolution.Value, fsrSharpness.Value, text => Logger.LogWarning(text));
                 Settings = new SettingsSession(initial);
                 frameGeneration = Config.Bind("FrameGeneration", "Backend", FrameGenerationBackend.Off,
                     "Off/Fsr/Dlss, independently of AA/SR. The preloader creates the presentation bridge only when FG is selected at startup. Enabling FG without an active bridge requires restart; an existing bridge supports live switching and remains until game exit even after FG is turned Off.");
@@ -72,10 +70,8 @@ namespace DSPAAMod
                     "DLSS Dynamic target; 0 uses the monitor. VSync/driver restrictions still apply. No vendor-independent performance gate.");
                 frameLimitMicroseconds = Config.Bind("FrameGeneration", "FrameLimitMicroseconds", 0u,
                     "Reflex frame limiter interval in microseconds; 0 disables that limiter. Does not rewrite the game's own frame-limit or VSync options.");
-                FrameGenerationSettings fgInitial;
-                try { fgInitial = new FrameGenerationSettings(frameGeneration.Value, frameGenerationMode.Value,
-                    generatedFrames.Value, reflex.Value, dynamicTargetFrameRate.Value, frameLimitMicroseconds.Value); }
-                catch (ArgumentException) { fgInitial = FrameGenerationSettings.Default; Logger.LogWarning("Invalid FG settings; using Off without overwriting the config."); }
+                var fgInitial = new FrameGenerationSettings(frameGeneration.Value, frameGenerationMode.Value,
+                    generatedFrames.Value, reflex.Value, dynamicTargetFrameRate.Value, frameLimitMicroseconds.Value, text => Logger.LogWarning(text));
                 FrameGeneration = new FrameGenerationSettingsSession(fgInitial);
                 try { Presentation = new FrameGenerationController(this, AcquireNative(), fgInitial, text => Logger.LogInfo(text), text => Logger.LogWarning(text)); }
                 catch (Exception error) { Logger.LogWarning("Frame generation unavailable; AA/SR remain independent: " + error.Message); }

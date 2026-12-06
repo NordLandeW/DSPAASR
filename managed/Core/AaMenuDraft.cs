@@ -43,10 +43,10 @@ namespace DSPAAMod.Core
         public void SelectTechnique(AaChoice choice)
         {
             if (!Enum.IsDefined(typeof(AaChoice), choice)) throw new ArgumentOutOfRangeException(nameof(choice));
-            Choice = choice;
             AaTechnique technique = choice == AaChoice.Fsr ? AaTechnique.Fsr : choice == AaChoice.Dlss ? AaTechnique.Dlss :
                 choice == AaChoice.Taa ? AaTechnique.Taa : choice == AaChoice.Fxaa ? AaTechnique.Fxaa : AaTechnique.Original;
             Settings = new AaSettings(technique, Settings.Model, Settings.Resolution, Settings.FsrSharpness);
+            Choice = choice;
             UpdateNative();
         }
         public void SelectResolution(ResolutionMode resolution)

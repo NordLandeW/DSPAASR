@@ -26,10 +26,10 @@ namespace DSPAAMod.Core
         {
             if (!Enum.IsDefined(typeof(UpscalerBackend), backend)) throw new ArgumentOutOfRangeException(nameof(backend));
             if (!direct3D11) return new UpscalerAvailability(UpscalerSupportReason.GraphicsApi, backend: backend);
-            if (backend == UpscalerBackend.Dlss && vendorId != 0x10de) return new UpscalerAvailability(UpscalerSupportReason.Vendor, backend: backend);
             if (!motionVectors) return new UpscalerAvailability(UpscalerSupportReason.MotionVectors, backend: backend);
-            if (!computeShaders) return new UpscalerAvailability(UpscalerSupportReason.ComputeShaders, backend: backend);
-            return new UpscalerAvailability(UpscalerSupportReason.Checking, backend: backend);
+            string diagnostic = !computeShaders || (backend == UpscalerBackend.Dlss && vendorId != 0x10de) ?
+                "Unity capability metadata differs from the usual backend configuration; querying the actual SDK/device." : "";
+            return new UpscalerAvailability(UpscalerSupportReason.Checking, diagnostic, backend);
         }
         public bool CanSelect(AaChoice choice) =>
             choice == AaChoice.Dlss ? Backend == UpscalerBackend.Dlss && Available :

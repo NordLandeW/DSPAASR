@@ -189,6 +189,9 @@ internal static partial class Program
         // AA/model/resolution choices while capabilities are pending or rejected.
         var pending = UpscalerAvailability.ForPlatform(true, 0x10de, true, true);
         Require(pending.Pending && !pending.Available, "An NVIDIA vendor ID alone enabled DLSS");
+        Require(UpscalerAvailability.ForPlatform(true, 0x1002, true, false).Pending &&
+            UpscalerAvailability.ForPlatform(true, 0x8086, true, true).Pending,
+            "Unity vendor/compute metadata prevented an actual SDK capability query");
         var states = new[] {
             pending,
             UpscalerAvailability.ForPlatform(true, 0x1002, true, true),
@@ -250,15 +253,31 @@ internal static partial class Program
             Require(!failed.CanSelect(AaChoice.Fsr) && failed.Describe(false).Contains("interop unavailable"), "FSR failure was hidden or selectable");
         }
         Require(!UpscalerAvailability.ForPlatform(false, 0x1002, true, true, UpscalerBackend.Fsr).Pending &&
-            !UpscalerAvailability.ForPlatform(true, 0x1002, false, true, UpscalerBackend.Fsr).Pending &&
-            !UpscalerAvailability.ForPlatform(true, 0x1002, true, false, UpscalerBackend.Fsr).Pending, "FSR ignored missing platform inputs");
+            !UpscalerAvailability.ForPlatform(true, 0x1002, false, true, UpscalerBackend.Fsr).Pending,
+            "FSR ignored missing platform inputs");
+        Require(UpscalerAvailability.ForPlatform(true, 0x1002, true, false, UpscalerBackend.Fsr).Pending,
+            "Unity compute metadata prevented an actual FSR device query");
         Require(new RenderResolution(640, 360, 640, 360, 8).JitterPhases == 8 &&
             new RenderResolution(426, 240, 640, 360, 18).JitterPhases == 18, "FSR SDK jitter phases were replaced by the DLSS minimum");
         foreach (float invalid in new[] { -0.1f, 1.1f, float.NaN, float.PositiveInfinity })
         {
             try { _ = new AaSettings(AaTechnique.Fsr, ModelSelection.Recommended, fsrSharpness: invalid); throw new Exception("Invalid FSR sharpening accepted"); }
             catch (ArgumentOutOfRangeException) { }
+            bool logged = false;
+            var dlss = new AaSettings(AaTechnique.Dlss, ModelSelection.Cnn, fsrSharpness: invalid, diagnostic: _ => logged = true);
+            Require(logged && dlss.Technique == AaTechnique.Dlss && dlss.FsrSharpness.Equals(invalid) && dlss.Equals(dlss),
+                "An inactive FSR setting changed DLSS, lost its value/diagnostic, or caused perpetual configuration changes");
+            var draft = new AaMenuDraft(dlss, 0, true);
+            try { draft.SelectTechnique(AaChoice.Fsr); throw new Exception("Invalid newly active FSR option accepted"); }
+            catch (ArgumentOutOfRangeException) { }
+            Require(draft.Choice == AaChoice.Dlss && draft.Settings.Equals(dlss),
+                "Rejected activation partially changed the menu request");
         }
+        var fsrWithUnusedModel = new AaSettings(AaTechnique.Fsr, (ModelSelection)99);
+        Require(fsrWithUnusedModel.Technique == AaTechnique.Fsr && (int)fsrWithUnusedModel.Model == 99,
+            "An inactive DLSS model changed the requested FSR technique");
+        Require(new AaSettings(AaTechnique.Dlaa, ModelSelection.Cnn, (ResolutionMode)99).Resolution == ResolutionMode.Dlaa,
+            "An unused resolution key prevented legacy native-resolution AA");
     }
 
     private static void ResolutionChecks()
@@ -439,6 +458,24 @@ internal static partial class Program
         try { _ = new FrameGenerationSettings(FrameGenerationBackend.Fsr, FrameGenerationMode.Dynamic); throw new Exception("FSR accepted DLSS Dynamic"); }
         catch (ArgumentException) { }
         try { _ = new FrameGenerationSettings(FrameGenerationBackend.Dlss, generatedFrames: 0); throw new Exception("Zero additional frames accepted"); }
+        catch (ArgumentOutOfRangeException) { }
+        int diagnostics = 0;
+        var off = new FrameGenerationSettings(FrameGenerationBackend.Off, (FrameGenerationMode)99, 0, (ReflexMode)99,
+            float.NaN, diagnostic: _ => ++diagnostics);
+        Require(off.Backend == FrameGenerationBackend.Off && (int)off.Mode == 99 && off.GeneratedFrames == 0 &&
+            (int)off.Reflex == 99 && float.IsNaN(off.DynamicTargetFrameRate) && off.Equals(off) && diagnostics > 0,
+            "Inactive FG settings were rejected, overwritten, or lost their diagnostics");
+        var fsr = new FrameGenerationSettings(FrameGenerationBackend.Fsr, reflex: (ReflexMode)99, dynamicTargetFrameRate: float.NaN);
+        Require(fsr.Backend == FrameGenerationBackend.Fsr && fsr.GeneratedFrames == 1,
+            "Unused DLSS options blocked analytical FSR");
+        var dynamic = new FrameGenerationSettings(FrameGenerationBackend.Dlss, FrameGenerationMode.Dynamic, 0, dynamicTargetFrameRate: 120);
+        Require(dynamic.Mode == FrameGenerationMode.Dynamic && dynamic.GeneratedFrames == 0,
+            "An unused fixed multiplier blocked Dynamic generation");
+        var fixedMode = new FrameGenerationSettings(FrameGenerationBackend.Dlss, dynamicTargetFrameRate: float.NaN);
+        Require(fixedMode.Mode == FrameGenerationMode.Fixed && float.IsNaN(fixedMode.DynamicTargetFrameRate),
+            "An unused Dynamic target blocked Fixed generation");
+        try { _ = new FrameGenerationSettings(FrameGenerationBackend.Dlss, FrameGenerationMode.Dynamic, dynamicTargetFrameRate: float.NaN);
+            throw new Exception("Invalid active Dynamic target accepted"); }
         catch (ArgumentOutOfRangeException) { }
     }
 
